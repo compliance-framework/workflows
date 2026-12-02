@@ -1,0 +1,2 @@
+lisa-selfreview:
+- pass 1/4 (core,go packs): approve, no findings. Checked: stage names from a fork PR's Dockerfile reach GITHUB_OUTPUT and build-push-action only through `with:` (no shell), and can't hold a newline (split on whitespace); the build step's no-cache wiring is pinned in TestCIImageWorkflow and requires the stages step before it; the here-doc RUN case can fail its test. Considered and not raised: final-stages repeats cmd/release's 12-line writeOutputs (separate main packages; sharing it would be an unrelated refactor).
