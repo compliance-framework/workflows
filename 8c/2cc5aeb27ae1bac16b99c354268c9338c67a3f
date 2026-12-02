@@ -1,0 +1,6 @@
+lisa-design:
+- no-cache-filters lists the final chain only (FinalChain: final stage back through FROM <stage>), not every stage: build stages (npm ci, go build) keep the gha cache; only the final image's OS packages are scanned for distribution fixes.
+- BuildKit (dockerui Client.IsNoCache(st.Name), EqualFold against the AS name) can't address an unnamed stage by index or stage-N; an empty filter element would match every unnamed stage, but build-push-action's getInputList drops empty items, so it isn't usable. Fallback: unnamed final stage with RUN -> no-cache: true + ::notice::. Only the final stage can be unnamed in the chain because FROM <stage> resolves aliases only.
+- final-stages writes no-cache-filters / no-cache to $GITHUB_OUTPUT (cmd/release's pattern), stdout without it; the notice goes to stdout so the runner shows it.
+- FinalBase is now FinalChain()[0].Index so the os-patches anchor and the no-cache chain can't drift apart.
+- Stage gained Runs (RUN count; here-doc bodies skipped as before) for the unnamed-stage decision; no other parser behaviour changed.
