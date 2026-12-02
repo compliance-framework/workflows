@@ -18,14 +18,14 @@ func date(t *testing.T, s string) time.Time {
 }
 
 func TestLoadRepoManifests(t *testing.T) {
-	// Stage 3 of repos.yaml: agent-action and every batch's released plugin and policy repos, sorted.
+	// Stage 3 of repos.yaml: agent-action and the active batches' released plugin and policy repos, sorted.
 	reposYAML, err := Load("../../repos.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
 	third := []string{"agent-action"}
 	for _, r := range reposYAML.Repos {
-		if r.Batch != 0 && r.Release {
+		if r.Batch != 0 && r.Release && reposYAML.Active(r) {
 			third = append(third, r.Name)
 		}
 	}
@@ -37,7 +37,7 @@ func TestLoadRepoManifests(t *testing.T) {
 		path   string
 		stages [][]string
 	}{
-		{"../../repos.yaml", [][]string{ // every batch is active
+		{"../../repos.yaml", [][]string{ // batches 1, 2 and 3 are active (4 is not)
 			{"api", "gooci"},
 			{"agent", "ui"},
 			third,

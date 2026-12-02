@@ -21,17 +21,17 @@ func TestRun(t *testing.T) {
 	if err := os.WriteFile(bad, []byte("repos:\n  - {name: a, kind: go-lib, release: true, depends_on: [a]}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	// Stage 3 of repos.yaml: agent-action and every batch's released repos (every batch is active), sorted.
+	// Stage 3 of repos.yaml: agent-action and the active batches' released repos (1, 2 and 3), sorted.
 	m, err := manifest.Load("../../repos.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(m.ActiveRepos()) != len(m.Repos) {
-		t.Fatalf("active_batches %v: want every batch of repos.yaml active", m.ActiveBatches)
+	if !slices.Equal(m.ActiveBatches, []int{1, 2, 3}) {
+		t.Fatalf("active_batches %v: want batches 1, 2 and 3 of repos.yaml active (batch 4, the effectors, is not yet)", m.ActiveBatches)
 	}
 	third := []string{"agent-action"}
 	for _, r := range m.Repos {
-		if r.Batch != 0 && r.Release {
+		if r.Batch != 0 && r.Release && m.Active(r) {
 			third = append(third, r.Name)
 		}
 	}
@@ -48,7 +48,7 @@ func TestRun(t *testing.T) {
 		{
 			name: "text",
 			args: []string{"--manifest", "../../repos.yaml"},
-			// Every batch is active: the released plugin and policy repos join agent-action in stage 3.
+			// Batches 1, 2 and 3 are active: their released plugin and policy repos join agent-action in stage 3.
 			want: "stage 1: api gooci\nstage 2: agent ui\nstage 3: " + strings.Join(third, " ") + "\nstage 4: helm-charts\n",
 		},
 		{
