@@ -16,7 +16,7 @@ active_batches: [1, 2, 3]
 # unarchived org repo matching a pattern is neither listed below nor excluded here, or a listed
 # repo is missing or archived. Archived repos are skipped, so archiving one needs only its entry
 # removed. CI runs it as an advisory job that doesn't gate merges. See docs/manifest.md.
-include_patterns: ["plugin-*"]
+include_patterns: ["plugin-*", "effector-*"]
 exclude:
   # Archived in workstream 2 (W2-S0-T03).
   - plugin-aws
@@ -156,3 +156,10 @@ repos:
   - {name: plugin-aws-apigateway-policies, kind: policies, depends_on: [agent], release: true, batch: 3}
   - {name: plugin-aws-cloudfront, kind: go-plugin, depends_on: [agent], release: true, batch: 3}
   - {name: plugin-aws-cloudfront-policies, kind: policies, depends_on: [agent], release: true, batch: 3}
+
+  # Batch 4: effectors. Kind go-plugin: they are Go agent plugins released with goreleaser + gooci
+  # (release-go-plugin.yml), but they serve agent/effector, not the collector runner. Inactive
+  # until the agent's effector runtime ships (they need agent >= v0.10.0) and plugin-probe can load
+  # an effector; repo-settings names them explicitly until then (docs/manifest.md).
+  - {name: effector-slack-notify, kind: go-plugin, depends_on: [agent], release: true, batch: 4}
+  - {name: effector-github-settings, kind: go-plugin, depends_on: [agent], release: true, batch: 4}

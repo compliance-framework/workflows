@@ -180,19 +180,19 @@ func TestReposYAMLBatches(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Every batch is active: the core repos plus batch 1's 30 repos, batch 2's 27 and batch 3's 10, in
-	// manifest order. The inactive-batch paths are covered on testdata/batches.yaml.
+	// Batches 1, 2 and 3 are active: the core repos plus batch 1's 30 repos, batch 2's 27 and batch 3's 10, in
+	// manifest order. Batch 4 (the effectors) is listed but not active yet.
 	active := slices.Clone(coreRepos)
 	for _, r := range m.Repos {
-		if r.Batch != 0 {
+		if r.Batch != 0 && m.Active(r) {
 			active = append(active, r.Name)
 		}
 	}
 	if got := names(m.ActiveRepos()); !reflect.DeepEqual(m.ActiveBatches, []int{1, 2, 3}) || len(got) != 74 || !reflect.DeepEqual(got, active) {
-		t.Fatalf("active_batches %v: ActiveRepos() = %v, want the core repos and every batch %v", m.ActiveBatches, got, active)
+		t.Fatalf("active_batches %v: ActiveRepos() = %v, want the core repos and the active batches %v", m.ActiveBatches, got, active)
 	}
-	if len(m.Exclude) != 20 || !reflect.DeepEqual(m.IncludePatterns, []string{"plugin-*"}) {
-		t.Errorf("include_patterns %v, %d excluded; want plugin-* and the 20 repos archived in workstream 2", m.IncludePatterns, len(m.Exclude))
+	if len(m.Exclude) != 20 || !reflect.DeepEqual(m.IncludePatterns, []string{"plugin-*", "effector-*"}) {
+		t.Errorf("include_patterns %v, %d excluded; want plugin-*, effector-* and the 20 repos archived in workstream 2", m.IncludePatterns, len(m.Exclude))
 	}
 	plugins := map[int]int{}
 	for _, r := range m.Repos {
@@ -210,10 +210,10 @@ func TestReposYAMLBatches(t *testing.T) {
 			plugins[r.Batch]++
 		}
 	}
-	if want := map[int]int{1: 10, 2: 10, 3: 3}; !reflect.DeepEqual(plugins, want) {
+	if want := map[int]int{1: 10, 2: 10, 3: 3, 4: 2}; !reflect.DeepEqual(plugins, want) {
 		t.Errorf("released plugins per batch = %v, want %v", plugins, want)
 	}
-	for b := 1; b <= 3; b++ {
+	for b := 1; b <= 4; b++ {
 		m.ActiveBatches = []int{b}
 		if err := m.Validate(); err != nil {
 			t.Fatalf("batch %d: %v", b, err)

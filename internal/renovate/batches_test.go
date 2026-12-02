@@ -51,20 +51,20 @@ func TestSelectReposByBatch(t *testing.T) {
 	}
 }
 
-// TestSelectReposByBatchReposYAML: every batch of repos.yaml is active (1, 2 and 3), so the selection is
-// the core repos plus every batch's repos (30, 27 and 10), in manifest order. The inactive-batch paths
+// TestSelectReposByBatchReposYAML: batches 1, 2 and 3 of repos.yaml are active (4 is not), so the selection is
+// the core repos plus the active batches' repos (30, 27 and 10), in manifest order. The inactive-batch paths
 // are covered on testdata/batches.yaml above.
 func TestSelectReposByBatchReposYAML(t *testing.T) {
 	m, err := manifest.Load("../../repos.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(m.ActiveRepos()) != len(m.Repos) {
-		t.Fatalf("active_batches %v: want every batch of repos.yaml active", m.ActiveBatches)
+	if !slices.Equal(m.ActiveBatches, []int{1, 2, 3}) {
+		t.Fatalf("active_batches %v: want batches 1, 2 and 3 of repos.yaml active (batch 4, the effectors, is not yet)", m.ActiveBatches)
 	}
 	want := []string{"api", "gooci", "agent", "ui", "agent-action", "helm-charts", "workflows"}
 	for _, r := range m.Repos {
-		if r.Batch != 0 {
+		if r.Batch != 0 && m.Active(r) {
 			want = append(want, r.Name)
 		}
 	}
