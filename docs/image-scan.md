@@ -297,7 +297,9 @@ instruction of the stage applies only after it. The block is regenerated each ru
 image's current findings, and **removed** once the base image has none left (it ships the fixes);
 while rule 1 is moving the image to a newer one that fixes them, the Dockerfile is left as it is,
 block included, until that update merges. A Dockerfile whose base image couldn't be scanned is left
-alone.
+alone. The block's line doesn't change when a newer fix of a package it already lists is
+published, so a layer cache would keep the old package: `publish-image.yml` builds without one, and
+[`ci-image.yml`](#the-ci-check-ci-imageyml) rebuilds the final image's stages without it.
 
 Each repo gets one branch, **`image-scan/os-patches`**, for all its Dockerfiles. It is not under
 `renovate/`: Renovate deletes the `renovate/*` branches it doesn't know. On a live run, image-scan:
@@ -338,7 +340,23 @@ default branch. `ci-image.yml` (`workflow_call`) takes the `images` input of `pu
    (`pr-<n>-<sha7>` on a PR, `main-<sha7>` on a push) but whatever the PR's labels or fork.
 4. `docker/build-push-action` builds it with `load: true` and `push: false` (nothing is pushed, so
    fork PRs work, and the job needs only `contents: read`), with the GitHub Actions layer cache
-   (one scope per image).
+   (one scope per image) **except for the stages the final image is made of**. A package upgrade
+   line (`RUN apk upgrade --no-cache`, the [OS package patches](#os-package-patches) block,
+   `apt-get install --only-upgrade`) reads the same when the distribution publishes a fix, so
+   BuildKit would restore the layer built before the fix and the scan would report packages the
+   distribution already fixed (in December 2026, ui's `production` stage kept `libssl3` 3.5.9-r2
+   from the cache while Alpine shipped 3.5.10-r0). Before the build, `go run ./cmd/image-scan
+   final-stages --dockerfile <Dockerfile>` lists the final stage followed back through
+   `FROM <stage>` (the chain the os-patches block is written into), by `AS` name, and the build
+   passes them as `no-cache-filters`: their `RUN` lines run again on every build, while build
+   stages the final image only copies from (`npm ci`, `go build`) keep the cache. BuildKit matches
+   `--no-cache-filter` against `AS` names only (case-insensitively): an unnamed stage can't be
+   named by its index or `stage-<n>`. Only the final stage can be unnamed in the chain (`FROM
+   <stage>` resolves aliases only), and an unnamed final stage without `RUN` (`FROM production`,
+   `FROM scratch` with `COPY`) has nothing to re-run; one **with** `RUN` lines makes the step set
+   `no-cache: true`, so the whole image builds without the cache, with a notice to name the stage.
+   `publish-image.yml` uses no layer cache, so the published image always has the current
+   packages.
 5. `go run ./cmd/image-scan check --image ci-image:local` scans the **full built image** with the
    same scanner, parser and runtime check as the scheduled job, so `FROM safe` followed by
    `RUN apk add unsafe` is caught. Every finding, fixable or not, goes to the step summary (the

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -33,6 +34,7 @@ type Stage struct {
 	Line     int    // the 1-based line of the FROM keyword
 	End      int    // the 1-based last line of the FROM instruction (after its continuations)
 	Parent   int    // the index of the stage From names (FROM <alias>), or -1 for an image
+	Runs     int    // the number of RUN instructions in the stage
 }
 
 // Scratch reports whether the stage starts from the empty image.
@@ -53,7 +55,7 @@ type Base struct {
 
 // ParseDockerfile reads the FROM instructions of src: their stages and aliases, --platform, the
 // ARG defaults declared before the first FROM (the only ARGs a FROM can use), and line
-// continuations. Other instructions are skipped.
+// continuations. It counts each stage's RUN instructions; other instructions are skipped.
 func ParseDockerfile(src []byte) (*Dockerfile, error) {
 	args := map[string]string{}
 	d := &Dockerfile{}
@@ -76,6 +78,10 @@ func ParseDockerfile(src []byte) (*Dockerfile, error) {
 			}
 			s.Index, s.Line, s.End = len(d.Stages), in.line, in.end
 			d.Stages = append(d.Stages, s)
+		case "RUN":
+			if len(d.Stages) > 0 {
+				d.Stages[len(d.Stages)-1].Runs++
+			}
 		}
 	}
 	if len(d.Stages) == 0 {
@@ -119,12 +125,23 @@ func (d *Dockerfile) Final() int { return len(d.Stages) - 1 }
 
 // FinalBase returns the index of the stage that starts from the final image's base: the final
 // stage, followed back through FROM <stage>.
-func (d *Dockerfile) FinalBase() int {
-	final := d.Final()
-	for d.Stages[final].Parent >= 0 {
-		final = d.Stages[final].Parent
+func (d *Dockerfile) FinalBase() int { return d.FinalChain()[0].Index }
+
+// FinalChain returns the stages the final image is made of, in build order: the stage that starts
+// from the final image's base (FinalBase), then each stage built on the previous one through
+// FROM <stage>, ending with the final stage. Other stages (a build stage the final image only
+// copies from) are not in it. Docker resolves FROM <stage> by alias only, so every stage but the
+// final one has a Name.
+func (d *Dockerfile) FinalChain() []Stage {
+	var chain []Stage
+	for i := d.Final(); ; i = d.Stages[i].Parent {
+		chain = append(chain, d.Stages[i])
+		if d.Stages[i].Parent < 0 {
+			break
+		}
 	}
-	return final
+	slices.Reverse(chain)
+	return chain
 }
 
 // Bases returns the image each stage starts from, skipping scratch and FROM <stage>, in order. The

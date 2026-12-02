@@ -3,6 +3,7 @@
 //
 //	image-scan list [--manifest repos.yaml] --repos a,b [--dry-run full]
 //	image-scan check --image ref [--name name] [--summary file] [--cache-dir dir]
+//	image-scan final-stages --dockerfile path
 //	image-scan scan [--manifest repos.yaml] --repos a,b --overrides file [--summary file] [--cache-dir dir] [--owner org] [--dry-run full] [--author ccf-release-bot[bot]]
 //
 // list prints the repos of --repos (renovate-config list's selection) whose kind has Dockerfiles
@@ -16,8 +17,10 @@
 // requests write); a dry run only logs them. It exits non-zero, after all that, if an image could
 // not be scanned or a PR not updated. check, for ci-image.yml, scans a locally built image (--image,
 // not pulled) with the same scanner and runtime check, writes every finding to --summary and the
-// log, and fails when any is fixable and HIGH or CRITICAL. The rules are in internal/imagescan;
-// see docs/image-scan.md.
+// log, and fails when any is fixable and HIGH or CRITICAL. final-stages, also for ci-image.yml,
+// picks the stages the build rebuilds without the layer cache: it appends no-cache-filters=<the
+// final image's stages, comma-separated> and no-cache=true|false to $GITHUB_OUTPUT (to stdout
+// without it). The rules are in internal/imagescan; see docs/image-scan.md.
 package main
 
 import (
@@ -45,7 +48,7 @@ func main() {
 	}
 }
 
-const usage = "usage: image-scan list|scan|check [flags]"
+const usage = "usage: image-scan list|scan|check|final-stages [flags]"
 
 // deps are the scan's outside world; nil uses the real ones (tests pass fakes).
 type deps struct {
@@ -57,11 +60,14 @@ type deps struct {
 }
 
 func run(ctx context.Context, args []string, getenv func(string) string, stdout io.Writer, d *deps) error {
-	if len(args) == 0 || (args[0] != "list" && args[0] != "scan" && args[0] != "check") {
+	if len(args) == 0 || (args[0] != "list" && args[0] != "scan" && args[0] != "check" && args[0] != "final-stages") {
 		return errors.New(usage)
 	}
-	if args[0] == "check" {
+	switch args[0] {
+	case "check":
 		return check(ctx, args[1:], getenv, stdout, d)
+	case "final-stages":
+		return finalStages(args[1:], getenv, stdout)
 	}
 	fs := flag.NewFlagSet("image-scan "+args[0], flag.ContinueOnError)
 	path := fs.String("manifest", manifest.DefaultPath, "path to the repo manifest")
@@ -260,6 +266,70 @@ func check(ctx context.Context, args []string, getenv func(string) string, stdou
 	}
 	fmt.Fprintf(stdout, "%s: no fixable HIGH or CRITICAL finding (%d finding(s) in all)\n", *name, len(s.Findings))
 	return nil
+}
+
+// finalStages chooses what ci-image.yml builds without the layer cache: the stages the final image
+// is made of (Dockerfile.FinalChain). Their RUN lines (apk upgrade, the os-patches block) don't
+// change when the distribution publishes a fix, so a cached layer would keep the old packages and
+// the check would report what is already fixed; build stages the final image only copies from keep
+// the cache. BuildKit's --no-cache-filter matches a stage by its AS name only (not by index or
+// stage-N), so an unnamed final stage with RUN lines can't be filtered: the whole build then runs
+// without the cache, with a notice. An unnamed final stage without RUN (FROM production, or
+// FROM scratch with COPY) has nothing to re-run.
+func finalStages(args []string, getenv func(string) string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("image-scan final-stages", flag.ContinueOnError)
+	path := fs.String("dockerfile", "", "the Dockerfile to read (required)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() > 0 {
+		return fmt.Errorf("unexpected arguments: %s", strings.Join(fs.Args(), " "))
+	}
+	if *path == "" {
+		return errors.New("--dockerfile is required")
+	}
+	src, err := os.ReadFile(*path)
+	if err != nil {
+		return err
+	}
+	df, err := imagescan.ParseDockerfile(src)
+	if err != nil {
+		return fmt.Errorf("%s: %w", *path, err)
+	}
+	var names []string
+	noCache := false
+	for _, s := range df.FinalChain() {
+		switch {
+		case s.Name != "":
+			names = append(names, s.Name)
+		case s.Runs > 0:
+			noCache = true
+		}
+	}
+	switch {
+	case noCache:
+		names = nil
+		fmt.Fprintf(stdout, "::notice::%s: the final stage has RUN instructions and no AS name, which --no-cache-filter can't match: building without the layer cache (name the stage to keep the cache for the build stages)\n", *path)
+	case len(names) == 0:
+		fmt.Fprintf(stdout, "%s: the final image's stages have no RUN instruction: the layer cache is used for every stage\n", *path)
+	default:
+		fmt.Fprintf(stdout, "%s: building %s without the layer cache\n", *path, strings.Join(names, ", "))
+	}
+	lines := []string{"no-cache-filters=" + strings.Join(names, ","), fmt.Sprintf("no-cache=%t", noCache)}
+	out := getenv("GITHUB_OUTPUT")
+	if out == "" {
+		_, err := fmt.Fprintln(stdout, strings.Join(lines, "\n"))
+		return err
+	}
+	f, err := os.OpenFile(out, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintln(f, strings.Join(lines, "\n")); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
 }
 
 func orDash(s string) string {

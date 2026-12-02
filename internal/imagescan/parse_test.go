@@ -113,6 +113,48 @@ FROM debian:12
 	}
 }
 
+// TestFinalChain: the final stage followed back through FROM <stage>, in build order, with each
+// stage's RUN count (continuations and here-document bodies counted once, in their own stage).
+func TestFinalChain(t *testing.T) {
+	for _, tc := range []struct {
+		name, src string
+		want      []string // "<index> <name> <runs>"
+	}{
+		{"single stage", "FROM alpine:3.24\nRUN a\nrun b\n", []string{"0  2"}},
+		{
+			"ui: FROM production", `FROM node:22 AS build
+RUN npm ci
+FROM nginx:stable-alpine AS production
+RUN apk upgrade \
+  --no-cache
+RUN <<EOF
+RUN not an instruction
+EOF
+FROM production
+`, []string{"1 production 2", "2  0"},
+		},
+		{"scratch final stage", "FROM golang:1.26 AS build\nRUN go build\nFROM scratch\nCOPY --from=build /a /a\n", []string{"1  0"}},
+		{"a chain past a build stage", "FROM debian:12 AS base\nFROM golang:1.26 AS build\nRUN x\nFROM BASE AS final\nRUN y\n", []string{"0 base 0", "2 final 1"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d, err := ParseDockerfile([]byte(tc.src))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, s := range d.FinalChain() {
+				got = append(got, fmt.Sprintf("%d %s %d", s.Index, s.Name, s.Runs))
+			}
+			if strings.Join(got, "\n") != strings.Join(tc.want, "\n") {
+				t.Errorf("chain:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(tc.want, "\n"))
+			}
+			if d.FinalBase() != d.FinalChain()[0].Index {
+				t.Errorf("FinalBase %d, want the chain's first stage", d.FinalBase())
+			}
+		})
+	}
+}
+
 func TestParseDockerfileErrors(t *testing.T) {
 	for _, tc := range []struct{ src, err string }{
 		{"RUN true\n", "no FROM"},

@@ -147,8 +147,9 @@ func TestRequiredResultOutput(t *testing.T) {
 }
 
 // TestCIImageWorkflow pins ci-image.yml: publish-image.yml's images input, read-only, amd64 only,
-// built and loaded but never pushed (fork PRs), the GitHub Actions layer cache, the tools from this
-// repo at job.workflow_sha, and the check of the built image.
+// built and loaded but never pushed (fork PRs), the GitHub Actions layer cache but not for the
+// final image's stages (chosen before the build), the tools from this repo at job.workflow_sha, and
+// the check of the built image.
 func TestCIImageWorkflow(t *testing.T) {
 	var wf callerWorkflow
 	read(t, ciImage, &wf)
@@ -165,6 +166,7 @@ func TestCIImageWorkflow(t *testing.T) {
 			Permissions map[string]string `yaml:"permissions"`
 			Env         map[string]string `yaml:"env"`
 			Steps       []struct {
+				ID   string            `yaml:"id"`
 				Name string            `yaml:"name"`
 				Uses string            `yaml:"uses"`
 				If   string            `yaml:"if"`
@@ -189,7 +191,7 @@ func TestCIImageWorkflow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var built, checked, tools, caller bool
+	var built, checked, tools, caller, stages bool
 	for _, s := range job.Steps {
 		if s.Uses != "" {
 			if !pin.MatchString(s.Uses) || !regexp.MustCompile(regexp.QuoteMeta(s.Uses)+` # v\d+\.\d+\.\d+\n`).Match(src) {
@@ -206,7 +208,11 @@ func TestCIImageWorkflow(t *testing.T) {
 			built = w["push"] == "false" && w["load"] == "true" && w["platforms"] == "linux/amd64" &&
 				w["build-args"] == "VERSION=${{ steps.version.outputs.version }}" && w["tags"] == "ci-image:local" &&
 				strings.HasPrefix(w["cache-from"], "type=gha,") && strings.HasPrefix(w["cache-to"], "type=gha,mode=max,") &&
-				w["context"] == "${{ env.CONTEXT }}" && w["file"] == "${{ env.DOCKERFILE }}"
+				w["context"] == "${{ env.CONTEXT }}" && w["file"] == "${{ env.DOCKERFILE }}" &&
+				w["no-cache-filters"] == "${{ steps.stages.outputs.no-cache-filters }}" &&
+				w["no-cache"] == "${{ steps.stages.outputs.no-cache == 'true' }}" && stages
+		case s.Name == "Choose the stages to rebuild":
+			stages = s.ID == "stages" && s.Run == `go run ./cmd/image-scan final-stages --dockerfile "$DOCKERFILE"`
 		case s.Name == "Choose the version":
 			if s.Run != "go run ./cmd/release build-version" {
 				t.Errorf("version step runs %q", s.Run)
@@ -219,7 +225,7 @@ func TestCIImageWorkflow(t *testing.T) {
 		}
 	}
 	if !built || !checked || !tools || !caller {
-		t.Errorf("build (load, no push, amd64, gha cache) %v, check %v, tools at job.workflow_sha %v, caller under caller/ %v", built, checked, tools, caller)
+		t.Errorf("build (load, no push, amd64, gha cache but not for the final stages, chosen before it) %v, check %v, tools at job.workflow_sha %v, caller under caller/ %v", built, checked, tools, caller)
 	}
 }
 
