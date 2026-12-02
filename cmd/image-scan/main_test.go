@@ -392,3 +392,148 @@ func TestCheck(t *testing.T) {
 		t.Error("check of an image that can't be scanned: want an error")
 	}
 }
+
+// TestFinalStages: the stages ci-image.yml rebuilds without the layer cache are the final image's
+// (the final stage followed back through FROM <stage>), by AS name; build stages keep the cache. An
+// unnamed final stage with RUN lines can't be named in --no-cache-filter, so it turns the cache off.
+func TestFinalStages(t *testing.T) {
+	for _, tc := range []struct {
+		name, src       string
+		filters, notice string
+		noCache         bool
+	}{
+		{
+			name: "ui: FROM production chain, the os-patches block in production",
+			src: `FROM node:22 AS build
+RUN npm ci && npm run build
+
+FROM nginx:stable-alpine AS production
+# image-scan:os-patches begin
+RUN apk upgrade --no-cache libcrypto3 libssl3 libxml2 zlib
+# image-scan:os-patches end
+RUN apk upgrade --no-cache
+COPY --from=build /app/dist /usr/share/nginx/html
+
+FROM production
+`,
+			filters: "production",
+		},
+		{
+			name: "a longer named chain, aliases as written",
+			src: `FROM golang:1.26 AS Builder
+RUN go build ./...
+FROM debian:12-slim AS Base
+RUN apt-get update
+FROM base AS runtime
+COPY --from=builder /app /app
+FROM runtime AS Final
+`,
+			filters: "Base,runtime,Final",
+		},
+		{name: "single named stage", src: "FROM alpine:3.24 AS app\nRUN apk upgrade --no-cache\n", filters: "app"},
+		{
+			name:   "single unnamed stage with RUN",
+			src:    "FROM alpine:3.24\nRUN apk upgrade --no-cache\n",
+			notice: "::notice::Dockerfile: the final stage has RUN instructions and no AS name", noCache: true,
+		},
+		{
+			name: "unnamed final stage with RUN on a named chain",
+			src: `FROM node:22 AS build
+RUN npm ci
+FROM nginx:stable-alpine AS production
+RUN apk upgrade --no-cache
+FROM production
+RUN apk add --no-cache curl
+`,
+			notice: "::notice::", noCache: true,
+		},
+		{
+			name: "unnamed final stage without RUN, from an image",
+			src: `FROM golang:1.26 AS build
+RUN go build -o /app .
+FROM gcr.io/distroless/static-debian12
+COPY --from=build /app /app
+`,
+		},
+		{
+			name: "scratch final stage",
+			src: `FROM golang:1.26 AS build
+RUN go build -o /app .
+FROM scratch
+COPY --from=build /app /app
+`,
+		},
+		{
+			name: "named scratch final stage",
+			src: `FROM golang:1.26 AS build
+RUN go build -o /app .
+FROM scratch AS final
+COPY --from=build /app /app
+`,
+			filters: "final",
+		},
+		{
+			name:    "a RUN line inside a here-document is not counted",
+			src:     "FROM golang:1.26 AS build\nRUN go build -o /app .\nFROM alpine:3.24\nCOPY <<EOF /x\nRUN not an instruction\nEOF\n",
+			filters: "",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			dockerfile := filepath.Join(dir, "Dockerfile")
+			if err := os.WriteFile(dockerfile, []byte(tc.src), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			ghOut := filepath.Join(dir, "github-output")
+			var out bytes.Buffer
+			t.Chdir(dir)
+			if err := run(context.Background(), []string{"final-stages", "--dockerfile", "Dockerfile"}, env(map[string]string{"GITHUB_OUTPUT": ghOut}), &out, nil); err != nil {
+				t.Fatal(err)
+			}
+			b, err := os.ReadFile(ghOut)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := fmt.Sprintf("no-cache-filters=%s\nno-cache=%t\n", tc.filters, tc.noCache)
+			if string(b) != want {
+				t.Errorf("GITHUB_OUTPUT = %q, want %q", b, want)
+			}
+			if hasNotice := strings.Contains(out.String(), "::notice::"); hasNotice != tc.noCache || !strings.Contains(out.String(), tc.notice) {
+				t.Errorf("log %q: want a notice %v (%q)", out.String(), tc.noCache, tc.notice)
+			}
+		})
+	}
+
+	// Without GITHUB_OUTPUT the outputs go to stdout.
+	dockerfile := filepath.Join(t.TempDir(), "Dockerfile")
+	if err := os.WriteFile(dockerfile, []byte("FROM alpine:3.24 AS app\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := run(context.Background(), []string{"final-stages", "--dockerfile", dockerfile}, env(nil), &out, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(out.String(), "no-cache-filters=app\nno-cache=false\n") {
+		t.Errorf("stdout %q: want the outputs", out.String())
+	}
+
+	for _, tc := range []struct {
+		args []string
+		err  string
+	}{
+		{[]string{"final-stages"}, "--dockerfile is required"},
+		{[]string{"final-stages", "--dockerfile", dockerfile, "extra"}, "unexpected arguments"},
+		{[]string{"final-stages", "--dockerfile", filepath.Join(t.TempDir(), "missing")}, "no such file"},
+	} {
+		if err := run(context.Background(), tc.args, env(nil), &bytes.Buffer{}, nil); err == nil || !strings.Contains(err.Error(), tc.err) {
+			t.Errorf("%v: err = %v, want one containing %q", tc.args, err, tc.err)
+		}
+	}
+	bad := filepath.Join(t.TempDir(), "Dockerfile")
+	if err := os.WriteFile(bad, []byte("RUN true\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(context.Background(), []string{"final-stages", "--dockerfile", bad}, env(nil), &bytes.Buffer{}, nil); err == nil || !strings.Contains(err.Error(), "no FROM") {
+		t.Errorf("a Dockerfile without FROM: err = %v", err)
+	}
+}
