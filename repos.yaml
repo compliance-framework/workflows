@@ -9,7 +9,7 @@ holidays:
 # Plugin and policy repos carry a `batch`; the tools (Renovate, ccf-bump, the train, the attention
 # digest, the vulnerability summary, repo-settings' default selection) act on a batch's repos only
 # once it is listed here. Repos without a batch are core and always active. See docs/manifest.md.
-active_batches: [1, 2, 3]
+active_batches: [1, 2, 3, 4]
 
 # Repo name globs and explicit exclusions. They select nothing for the tools: they feed the
 # coverage check (`go run ./cmd/manifest --org compliance-framework`), which fails when an
@@ -158,8 +158,7 @@ repos:
   - {name: plugin-aws-cloudfront-policies, kind: policies, depends_on: [agent], release: true, batch: 3}
 
   # Batch 4: effectors. Kind go-plugin: they are Go agent plugins released with goreleaser + gooci
-  # (release-go-plugin.yml), but they serve agent/effector, not the collector runner. Inactive
-  # until the agent's effector runtime ships (they need agent >= v0.10.0) and plugin-probe can load
-  # an effector; repo-settings names them explicitly until then (docs/manifest.md).
+  # (release-go-plugin.yml), but they serve agent/effector, not the collector runner, so
+  # plugin-probe can't load them yet: the train gate fails their probe once they have a release.
   - {name: effector-slack-notify, kind: go-plugin, depends_on: [agent], release: true, batch: 4}
   - {name: effector-github-settings, kind: go-plugin, depends_on: [agent], release: true, batch: 4}

@@ -112,8 +112,8 @@ func TestDryRunPlansReposYAMLStages(t *testing.T) {
 	for _, n := range []string{"agent", "ui", "agent-action", "helm-charts"} {
 		w.repo(n, "0.1.0").bumped = true
 	}
-	// Batches 1, 2 and 3 of repos.yaml are active: their released plugin and policy repos join stage 3, with
-	// nothing to release or bump.
+	// Every batch of repos.yaml is active: the released plugin and policy repos join stage 3, with nothing
+	// to release or bump.
 	m, err := manifest.Load("../../repos.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -125,8 +125,8 @@ func TestDryRunPlansReposYAMLStages(t *testing.T) {
 			batch = append(batch, r.Name)
 		}
 	}
-	if len(batch) != 64 {
-		t.Fatalf("the active batches have %d released repos, want batches 1, 2 and 3's 64: %v", len(batch), batch)
+	if len(batch) != 66 {
+		t.Fatalf("the active batches have %d released repos, want every batch's 66: %v", len(batch), batch)
 	}
 	w.tick() // release-please has opened the release PRs
 	e := w.engine(trainDay)

@@ -28,22 +28,20 @@ func TestRunList(t *testing.T) {
 	if err := run([]string{"list", "--manifest", "../../repos.yaml"}, &out, io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	// Batches 1, 2 and 3 of repos.yaml are active: every repo but batch 4's, in manifest order (the core repos first).
+	// Every batch of repos.yaml is active: every repo, in manifest order (the core repos first).
 	m, err := manifest.Load("../../repos.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(m.ActiveBatches, []int{1, 2, 3}) {
-		t.Fatalf("active_batches %v: want batches 1, 2 and 3 of repos.yaml active (batch 4, the effectors, is not yet)", m.ActiveBatches)
+	if len(m.ActiveRepos()) != len(m.Repos) {
+		t.Fatalf("active_batches %v: want every batch of repos.yaml active", m.ActiveBatches)
 	}
 	var all []string
 	for _, r := range m.Repos {
-		if m.Active(r) {
-			all = append(all, r.Name)
-		}
+		all = append(all, r.Name)
 	}
-	if len(all) != 74 || !slices.Equal(all[:7], []string{"api", "gooci", "agent", "ui", "agent-action", "helm-charts", "workflows"}) {
-		t.Fatalf("repos.yaml: %d repos %v; want 74, the 7 core repos first", len(all), all)
+	if len(all) != 76 || !slices.Equal(all[:7], []string{"api", "gooci", "agent", "ui", "agent-action", "helm-charts", "workflows"}) {
+		t.Fatalf("repos.yaml: %d repos %v; want 76, the 7 core repos first", len(all), all)
 	}
 	want = strings.Join(all, ",") + "\n"
 	if got := out.String(); got != want {

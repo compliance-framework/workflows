@@ -218,14 +218,15 @@ instead:
 - Dry runs write nothing, so they aren't sharded and take every selected repo.
 
 Worst case for non-vulnerability PRs opened across the org, from `repos.yaml` (7 core repos, this
-one included; batch 1 has 30 repos, batch 2 27, batch 3 10):
+one included; batch 1 has 30 repos, batch 2 27, batch 3 10, batch 4 2):
 
 | Active batches | Active repos | Shards | Repos per shard | PRs in one run (of them majors) | Two runs close together | Each repo visited every |
 | --- | --- | --- | --- | --- | --- | --- |
 | none | 7 | 1 | 7 | 28 (7) | 28 (56 across the top of the hour) | 1 run |
 | 1 | 37 | 3 | 13, 12, 12 | 52 (13) | 104 | 3 runs |
 | 1, 2 | 64 | 5 | 13, 13, 13, 13, 12 | 52 (13) | 104 | 5 runs |
-| 1, 2, 3 (today) | 74 | 5 | 15, 15, 15, 15, 14 | 60 (15) | 120 | 5 runs |
+| 1, 2, 3 | 74 | 5 | 15, 15, 15, 15, 14 | 60 (15) | 120 | 5 runs |
+| 1, 2, 3, 4 (today) | 76 | 6 | 13, 13, 13, 13, 12, 12 | 52 (13) | 104 | 6 runs |
 
 These are bounds: `prHourlyLimit` (4) per repo of the shard, at most one of them a major. Since a
 major opens only in an hour with no other Renovate PR, a visit in practice opens either the
@@ -240,7 +241,7 @@ app token's one-hour life.
 
 Every day, a repo gets its non-major group PR on the first visit that finds a non-major update due
 (its release 7 days old), and a major on each later visit while fewer than 3 of its
-non-vulnerability Renovate PRs are open. With 5 shards and 24 runs, that is about five visits a
+non-vulnerability Renovate PRs are open. With 6 shards and 24 runs, that is about four visits a
 day, fewer when GitHub delays or drops runs. On the old 8th/22nd `schedule` a repo had about ten
 visits a month to open anything, one PR each.
 
