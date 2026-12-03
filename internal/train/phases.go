@@ -95,12 +95,22 @@ func (e *Engine) mergeGreen(ctx context.Context, r *RepoState, pr *PR, required 
 }
 
 // releasePR waits for release-please's run on the default branch's head, then takes its
-// release PR, or finds nothing to release. The run is the signal, not the PR's base: for
-// commits that release nothing (ci:, chore:) release-please leaves its PR behind the branch.
+// release PR, or finds nothing to release (also when the head has no release-please manifest).
+// The run is the signal, not the PR's base: for commits that release nothing (ci:, chore:)
+// release-please leaves its PR behind the branch.
 func (e *Engine) releasePR(ctx context.Context, r *RepoState) error {
 	branch, sha, err := e.Repos.DefaultBranch(ctx, r.Name)
 	if err != nil {
 		return err
+	}
+	// Without a release-please manifest no release-please run comes (a new repo whose release
+	// workflows haven't merged yet): waiting for one would hold the stage forever.
+	if m, err := e.manifestAt(ctx, r.Name, sha); err != nil {
+		return err
+	} else if len(m) == 0 {
+		r.next(Released)
+		r.Detail = "no release-please manifest: nothing to release"
+		return nil
 	}
 	run, err := e.releasePleaseRun(ctx, r.Name, sha)
 	switch {

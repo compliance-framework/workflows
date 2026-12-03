@@ -209,6 +209,9 @@ func TestReposYAMLBatches(t *testing.T) {
 		if r.Kind == KindGoPlugin && r.Release {
 			plugins[r.Batch]++
 		}
+		if effector := strings.HasPrefix(r.Name, "effector-"); r.SkipProbe != effector {
+			t.Errorf("%s: skip_probe %v; want it on the effectors only (plugin-probe can't load them)", r.Name, r.SkipProbe)
+		}
 	}
 	if want := map[int]int{1: 10, 2: 10, 3: 3, 4: 2}; !reflect.DeepEqual(plugins, want) {
 		t.Errorf("released plugins per batch = %v, want %v", plugins, want)

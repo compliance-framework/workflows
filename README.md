@@ -20,7 +20,7 @@ The plan for this work lives in `local-dev/docs/release-automation/`.
 
 | Path | What |
 | --- | --- |
-| `repos.yaml` | Manifest of the product repos: `name`, `kind`, `depends_on`, `release`, `charts`, plus top-level `holidays`, `include_patterns` and `exclude`. |
+| `repos.yaml` | Manifest of the product repos: `name`, `kind`, `depends_on`, `release`, `charts`, `batch`, `skip_probe`, plus top-level `holidays`, `include_patterns` and `exclude`. |
 | `internal/manifest` | Loads and validates a manifest; `Stages()` (release order) and `NextWorkingWeekday()`. |
 | `internal/slackkit` | The Block Kit message kit for the Slack messages: blocks, the status bar, and a client that posts, replies and edits in place ([docs/slack.md](docs/slack.md)). |
 | `internal/notify` | The CI incident rules (which runs, incident key, transitions), the incident and needs-human cards, and a plain-text Slack client on `internal/slackkit` ([docs/notify.md](docs/notify.md)). |
@@ -50,6 +50,12 @@ repos:
     depends_on: [api, ui, agent]
     release: true
     charts: [ccf-agent, ccf-app]  # helm repos only
+  - name: effector-slack-notify
+    kind: go-plugin
+    depends_on: [agent]
+    release: true
+    batch: 4
+    skip_probe: true          # go-plugin and policies only: the train gate doesn't probe it (plugin-probe can't load it)
 ```
 
 Loading rejects unknown fields and kinds, duplicate names, missing `release` values,

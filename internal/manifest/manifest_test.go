@@ -87,6 +87,7 @@ exclude: [plugin-template]
 repos:
   - {name: api, kind: go-service, release: true}
   - {name: charts, kind: helm, depends_on: [api], release: false, charts: [a, b]}
+  - {name: effector-x, kind: go-plugin, depends_on: [api], release: true, skip_probe: true}
 `))
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
@@ -98,6 +99,7 @@ repos:
 		Repos: []Repo{
 			{Name: "api", Kind: KindGoService, Release: true},
 			{Name: "charts", Kind: KindHelm, DependsOn: []string{"api"}, Charts: []string{"a", "b"}},
+			{Name: "effector-x", Kind: KindGoPlugin, DependsOn: []string{"api"}, Release: true, SkipProbe: true},
 		},
 	}
 	if !reflect.DeepEqual(got, want) {
@@ -119,6 +121,7 @@ func TestParseErrors(t *testing.T) {
 		{"missing name", "repos:\n  - {kind: go-service, release: true}\n", "name is required"},
 		{"duplicate name", "repos:\n" + api + api, `"api" is listed more than once`},
 		{"unknown kind", "repos:\n  - {name: api, kind: rust, release: true}\n", `unknown kind "rust"`},
+		{"skip_probe on a core repo", "repos:\n  - {name: api, kind: go-service, release: true, skip_probe: true}\n", `skip_probe is only allowed on kinds "go-plugin" and "policies"`},
 		{"charts on non-helm repo", "repos:\n  - {name: api, kind: go-lib, release: true, charts: [x]}\n", "charts are only allowed"},
 		{"unknown dependency", "repos:\n  - {name: ui, kind: ui, release: true, depends_on: [api]}\n", `unknown repo "api"`},
 		{"self dependency", "repos:\n  - {name: api, kind: go-lib, release: true, depends_on: [api]}\n", "depends on itself"},

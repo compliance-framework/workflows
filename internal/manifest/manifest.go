@@ -65,6 +65,9 @@ type Repo struct {
 	// Batch is the rollout batch of a plugin or policy repo (1 or more); 0 marks a core repo,
 	// which is always active. Tools act only on the active repos (ActiveRepos).
 	Batch int `yaml:"batch,omitempty"`
+	// SkipProbe keeps a go-plugin or policies repo out of the release train's gate: plugin-probe
+	// can't load it (an effector serves agent/effector, not the collector runner).
+	SkipProbe bool `yaml:"skip_probe,omitempty"`
 }
 
 // Manifest is the parsed and validated manifest file.
@@ -90,6 +93,7 @@ type rawRepo struct {
 	Release   *bool    `yaml:"release"`
 	Charts    []string `yaml:"charts"`
 	Batch     *int     `yaml:"batch"`
+	SkipProbe bool     `yaml:"skip_probe"`
 }
 
 type rawManifest struct {
@@ -153,6 +157,7 @@ func Parse(data []byte) (*Manifest, error) {
 			Release:   *r.Release,
 			Charts:    r.Charts,
 			Batch:     batch,
+			SkipProbe: r.SkipProbe,
 		})
 	}
 	if err := m.Validate(); err != nil {
@@ -184,6 +189,9 @@ func (m *Manifest) Validate() error {
 		}
 		if len(r.Charts) > 0 && r.Kind != KindHelm {
 			return fmt.Errorf("repo %q: charts are only allowed on kind %q", r.Name, KindHelm)
+		}
+		if r.SkipProbe && r.Kind != KindGoPlugin && r.Kind != KindPolicies {
+			return fmt.Errorf("repo %q: skip_probe is only allowed on kinds %q and %q (the train probes no other kind)", r.Name, KindGoPlugin, KindPolicies)
 		}
 		if r.Kind == KindWorkflows {
 			if w := m.Workflows(); w != nil && w.Name != r.Name {

@@ -159,6 +159,6 @@ repos:
 
   # Batch 4: effectors. Kind go-plugin: they are Go agent plugins released with goreleaser + gooci
   # (release-go-plugin.yml), but they serve agent/effector, not the collector runner, so
-  # plugin-probe can't load them yet: the train gate fails their probe once they have a release.
-  - {name: effector-slack-notify, kind: go-plugin, depends_on: [agent], release: true, batch: 4}
-  - {name: effector-github-settings, kind: go-plugin, depends_on: [agent], release: true, batch: 4}
+  # plugin-probe can't load them yet: skip_probe keeps them out of the train gate.
+  - {name: effector-slack-notify, kind: go-plugin, depends_on: [agent], release: true, batch: 4, skip_probe: true}
+  - {name: effector-github-settings, kind: go-plugin, depends_on: [agent], release: true, batch: 4, skip_probe: true}
