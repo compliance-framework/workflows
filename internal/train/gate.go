@@ -134,7 +134,7 @@ func (e *Engine) currentVersion(ctx context.Context, repo string) (string, error
 }
 
 // gateChecks lists the gate's checks: a probe of each go-plugin and policies repo before stage
-// gs, at its train version, built against the train's agent (the go.mod pin when the train has no
+// gs (skipped for a repo with skip_probe), at its train version, built against the train's agent (the go.mod pin when the train has no
 // agent repo); and stack-smoke when the train has the api, ui and agent repos (the product images).
 func gateChecks(registry string, m *manifest.Manifest, st *State, gs int) []*GateCheck {
 	agentRef := "" // plugin-probe.yml's default: the agent in this repo's go.mod
@@ -151,6 +151,8 @@ func gateChecks(registry string, m *manifest.Manifest, st *State, gs int) []*Gat
 		switch v := trainVersion(r); {
 		case r.Phase == Skipped:
 			g.Result, g.Detail = GateSkipped, "the repo was skipped"
+		case mr.SkipProbe:
+			g.Result, g.Detail = GateSkipped, "skip_probe in the manifest: plugin-probe can't load it"
 		case v == "":
 			g.Result, g.Detail = GateSkipped, "no release-please version to probe"
 		default:

@@ -180,16 +180,16 @@ func TestReposYAMLBatches(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Batches 1, 2 and 3 are active: the core repos plus batch 1's 30 repos, batch 2's 27 and batch 3's 10, in
-	// manifest order. Batch 4 (the effectors) is listed but not active yet.
+	// Every batch is active: the core repos plus batch 1's 30 repos, batch 2's 27, batch 3's 10 and batch 4's 2, in
+	// manifest order. The inactive-batch paths are covered on testdata/batches.yaml.
 	active := slices.Clone(coreRepos)
 	for _, r := range m.Repos {
-		if r.Batch != 0 && m.Active(r) {
+		if r.Batch != 0 {
 			active = append(active, r.Name)
 		}
 	}
-	if got := names(m.ActiveRepos()); !reflect.DeepEqual(m.ActiveBatches, []int{1, 2, 3}) || len(got) != 74 || !reflect.DeepEqual(got, active) {
-		t.Fatalf("active_batches %v: ActiveRepos() = %v, want the core repos and the active batches %v", m.ActiveBatches, got, active)
+	if got := names(m.ActiveRepos()); !reflect.DeepEqual(m.ActiveBatches, []int{1, 2, 3, 4}) || len(got) != 76 || !reflect.DeepEqual(got, active) {
+		t.Fatalf("active_batches %v: ActiveRepos() = %v, want the core repos and every batch %v", m.ActiveBatches, got, active)
 	}
 	if len(m.Exclude) != 20 || !reflect.DeepEqual(m.IncludePatterns, []string{"plugin-*", "effector-*"}) {
 		t.Errorf("include_patterns %v, %d excluded; want plugin-*, effector-* and the 20 repos archived in workstream 2", m.IncludePatterns, len(m.Exclude))
@@ -208,6 +208,9 @@ func TestReposYAMLBatches(t *testing.T) {
 		}
 		if r.Kind == KindGoPlugin && r.Release {
 			plugins[r.Batch]++
+		}
+		if effector := strings.HasPrefix(r.Name, "effector-"); r.SkipProbe != effector {
+			t.Errorf("%s: skip_probe %v; want it on the effectors only (plugin-probe can't load them)", r.Name, r.SkipProbe)
 		}
 	}
 	if want := map[int]int{1: 10, 2: 10, 3: 3, 4: 2}; !reflect.DeepEqual(plugins, want) {

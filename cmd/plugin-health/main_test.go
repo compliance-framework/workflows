@@ -154,7 +154,7 @@ func TestReportRepos(t *testing.T) {
 		t.Fatal("a dry run wrote the issue or posted")
 	}
 	md := out.String()
-	if n := strings.Count(md, "\n| [plugin-"); n != len(plugins) {
+	if n := strings.Count(md, "\n| ["); n != len(plugins) { // one row per kept plugin, effectors included
 		t.Errorf("%d rows, want %d:\n%s", n, len(plugins), md)
 	}
 	for _, p := range plugins {

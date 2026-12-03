@@ -305,3 +305,52 @@ func TestLogTailAndV1(t *testing.T) {
 		t.Error("v1Plugin")
 	}
 }
+
+// An effector (skip_probe) isn't probed, and a new repo whose release workflows haven't merged
+// (no release-please manifest, so no release-please run ever comes) releases nothing at once:
+// neither holds helm.
+func TestGateSkipProbeAndRepoWithoutReleasePlease(t *testing.T) {
+	m, err := manifest.Parse([]byte(`
+repos:
+  - {name: agent, kind: go-service, release: true}
+  - {name: plugin-file-attestation, kind: go-plugin, depends_on: [agent], release: true}
+  - {name: plugin-new, kind: go-plugin, depends_on: [agent], release: true}
+  - {name: effector-a, kind: go-plugin, depends_on: [agent], release: true, skip_probe: true}
+  - {name: helm-charts, kind: helm, depends_on: [agent], release: true}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := newWorld(t)
+	w.repo("agent", "0.1.0").pending("0.1.1")
+	for _, n := range []string{"plugin-file-attestation", "effector-a", "helm-charts"} {
+		w.repo(n, "0.1.0").bumped = true
+	}
+	fresh := w.repo("plugin-new", "")
+	fresh.manifests = map[string]map[string]string{}
+	delete(fresh.runs, "push"+fresh.main)
+	e := w.engine(trainDay)
+	e.Load = func(string) (*manifest.Manifest, error) { return m, nil }
+	open(t, w, e, StartOptions{Manifest: "repos.yaml"})
+	drive(t, w, e, 30)
+	st := w.state(1)
+	if w.issues[0].Open || st.Status != StatusFinished || st.Repo("helm-charts").Phase != Released {
+		t.Fatalf("open=%v\n%s", w.issues[0].Open, w.issues[0].Body)
+	}
+	if r := st.Repo("plugin-new"); r.Phase != Released || r.Detail != "no release-please manifest: nothing to release" {
+		t.Errorf("plugin-new = %+v", r)
+	}
+	if r := st.Repo("effector-a"); r.Version() != "0.1.1" {
+		t.Errorf("effector-a = %+v", r)
+	}
+	want := []string{"plugin-probe.yml agent-ref=v0.1.1 plugins=ghcr.io/compliance-framework/plugin-file-attestation:v0.1.1"}
+	if got := w.dispatched(); !slices.Equal(got, want) {
+		t.Errorf("dispatched:\n%s", strings.Join(got, "\n"))
+	}
+	if g := st.GateCheck("effector-a"); g.Result != GateSkipped || g.Detail != "skip_probe in the manifest: plugin-probe can't load it" {
+		t.Errorf("effector-a gate = %+v", g)
+	}
+	if g := st.GateCheck("plugin-new"); g.Result != GateSkipped || g.Detail != "no release-please version to probe" {
+		t.Errorf("plugin-new gate = %+v", g)
+	}
+}

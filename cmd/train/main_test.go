@@ -47,14 +47,14 @@ func openTrain(t *testing.T, repos ...string) string {
 
 func TestSelect(t *testing.T) {
 	t.Chdir("../..")
-	// Batches 1, 2 and 3 of repos.yaml are active (TestTrainReposByBatchReposYAML), so a train takes every active
-	// repo with release: true, in manifest order.
+	// Every batch of repos.yaml is active (TestTrainReposByBatchReposYAML), so a train takes every repo with
+	// release: true, in manifest order.
 	m, err := manifest.Load("repos.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
 	var released []string
-	for _, r := range m.ActiveRepos() {
+	for _, r := range m.Repos {
 		if r.Release {
 			released = append(released, r.Name)
 		}
