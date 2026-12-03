@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.11.0](https://github.com/compliance-framework/workflows/compare/v1.10.0...v1.11.0) (2026-12-03)
+
+
+### Features
+
+* **manifest:** activate batch 4 (effectors) ([#203](https://github.com/compliance-framework/workflows/issues/203)) ([3d4a1a1](https://github.com/compliance-framework/workflows/commit/3d4a1a12ec0aa61813c115fd7e725245591b87ff))
+
 ## [1.10.0](https://github.com/compliance-framework/workflows/compare/v1.9.2...v1.10.0) (2026-12-02)
 
 
