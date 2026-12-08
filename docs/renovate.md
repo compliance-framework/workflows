@@ -152,7 +152,12 @@ osv-scanner image that [image-scan](image-scan.md) runs, the Go constant
 A Go string is nothing to Renovate's managers, so a manager on that file reads its image, tag and
 digest as a `docker` dependency, and Renovate moves both in the non-major group.
 `TestScannerImageRenovate` checks the manager finds exactly the constant. The file is merged on
-top of the preset as any repo's would be (`requireConfig: "optional"`) and sets nothing else.
+top of the preset as any repo's would be (`requireConfig: "optional"`).
+It also extends Renovate's `customManagers:githubActionsVersions` preset, for a tool a workflow
+installs through an action whose version input Renovate doesn't know: a step env
+`<NAME>_VERSION: <version>` under a `# renovate: datasource=... depName=...` comment. buf, which
+`ci-go-service.yml` installs with `bufbuild/buf-action` for repos that define protobuf, is
+tracked that way (`BUF_VERSION`).
 Validate it like the preset: `renovate-config-validator --strict --no-global renovate.json`.
 
 ### Workflow YAML must be valid YAML 1.2
