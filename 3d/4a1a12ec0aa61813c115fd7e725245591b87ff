@@ -1,0 +1,7 @@
+lisa-design:
+- Detection is a run step ("Find the repo's buf config", like "Find the repo's golangci-lint config") rather than hashFiles() in the step if:, so TestFindBufConfig can exercise it; only root-level buf.yaml / buf.work.yaml / buf.gen.yaml count (buf's default lookup), nested configs deliberately don't, so vendored/third-party buf files can't trigger an install.
+- Only the make job gets buf: it is the only ci-go-service job that runs caller make targets; ci-go-plugin.yml / ci-go-lib.yml run no make targets, so they are unchanged.
+- bufbuild/buf-action (setup_only: true) over bufbuild/buf-setup-action, which is archived/deprecated. Downloads with the default github.token; no BSR token or login: public remote plugins work unauthenticated (BSR limit 10 req/h per IP, one per buf generate).
+- buf version via step env BUF_VERSION (buf-action falls back to it when the version input is unset) with a `# renovate:` annotation, tracked by extending customManagers:githubActionsVersions in this repo's renovate.json; Renovate's github-actions manager knows buf-setup-action's version input but not buf-action's. Not via job-level env: make imports env vars, so a caller Makefile's BUF_VERSION could be overridden.
+- buf 1.75.0, not 1.76.0: newest release past the preset's 7-day minimumReleaseAge; Renovate proposes 1.76.0.
+- No version-pin drift test (user rejected those); the only new test covers detection behaviour.
