@@ -28,6 +28,9 @@
   "prHourlyLimit": 4,
   "prConcurrentLimit": 8,
   "postUpdateOptions": ["gomodTidy"],
+  "npm": {
+    "lockFileMaintenance": { "enabled": true }
+  },
   "packageRules": [
     {
       "description": "Runtime changes ship in a release, so they are fix(deps): the final image stage and the go.mod toolchain line, on top of :semanticPrefixFixDepsChoreOthers (require/dependencies). The toolchain line is where Go standard-library security fixes arrive: Renovate matches OSV stdlib vulnerabilities only for depType toolchain, never for the go directive, which stays the minimum language version and is not bumped.",
@@ -59,6 +62,14 @@
       "groupSlug": "all-non-major",
       "automerge": true,
       "automergeType": "pr"
+    },
+    {
+      "description": "npm lockfiles (package-lock.json) are refreshed weekly, before 4am UTC on Monday (lockFileMaintenance, enabled for the npm manager only), so transitive packages move forward within their ranges and pick up fixes no direct update brings. Not Go: its transitive modules move only with their parents (and Renovate has no lock file maintenance for gomod). The refresh has no release timestamp, so like docker updates it needs timestamp-optional, or the 7-day minimumReleaseAge with internalChecksFilter strict holds it for good. It is never grouped, so it auto-merges as its own PR, labelled renovate:automerge for the merge pass.",
+      "matchUpdateTypes": ["lockFileMaintenance"],
+      "minimumReleaseAgeBehaviour": "timestamp-optional",
+      "automerge": true,
+      "automergeType": "pr",
+      "addLabels": ["renovate:automerge"]
     },
     {
       "description": "What the preset auto-merges (the non-major group and non-major security fixes) is labelled renovate:automerge, so renovate.yml's merge pass merges it right after the run: Renovate merges at most one PR per repo per run. Not majors or OPA, which wait for a human (docs/renovate.md#the-merge-pass).",
