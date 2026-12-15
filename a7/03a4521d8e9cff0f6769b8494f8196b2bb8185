@@ -1,0 +1,2 @@
+lisa-design:
+The 7 repos manifest-coverage reported (plugin-aws-iam + 4 aws-iam policy repos, plugin-gcp-storage + policies) are listed in active batch 3 by maintainer decision ("add all of these - these are all plugins we need to include"). Caveat at listing time: the four plugin-aws-iam-*-policies repos have an empty initial commit on main; their workflows and policies are still in open PR #1 (feat/aws-iam-plugin, pinned to workflows v1.9.2). plugin-aws-iam pins v1.9.2, plugin-gcp-storage v1.5.2 (with the template's is_template guard); none has a release tag yet.
