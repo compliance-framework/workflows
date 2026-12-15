@@ -244,7 +244,7 @@ The snippets below show only the `uses:` and `with:` keys of that `ci` job.
 | --- | --- |
 | `golangci-lint` | As in `ci-go-plugin.yml` (same job, with the `lint-new-from-merge-base` and `lint-timeout-minutes` inputs). |
 | `go` | `gofmt -l .`, then the prepare command, `go vet ./...`, `go mod tidy` leaves `go.mod`/`go.sum` unchanged, `go test -race ./...`, `go build ./...`. On a pull request, the `toolchain line` check fails when the base branch's `go.mod` has a `toolchain` line and the PR's has none, or one no higher than its `go` line ([docs/renovate.md](docs/renovate.md), Go toolchain). |
-| `make` | The prepare command, then each of `make-targets` (all run even if one fails). With no targets it does nothing and succeeds. |
+| `make` | The prepare command, then each of `make-targets` (all run even if one fails). With no targets it does nothing and succeeds. A repo that defines protobuf, with `buf.yaml`, `buf.work.yaml` or `buf.gen.yaml` at its root, first gets [buf](https://github.com/bufbuild/buf) (version pinned in the workflow, installed by `bufbuild/buf-action` with `setup_only`, no BSR login), so targets such as agent's `check-proto` can run `buf generate`; any other repo skips the install. Public remote plugins need no BSR token, but unauthenticated BSR calls are rate limited per IP. |
 
 | Input | Default | What |
 | --- | --- | --- |

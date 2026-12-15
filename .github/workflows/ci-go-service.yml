@@ -237,6 +237,34 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      # A repo that defines protobuf has buf's config at its root: buf.yaml (a module, or a v2
+      # workspace), buf.work.yaml (a v1 workspace) or buf.gen.yaml (code generation). Only such
+      # a repo gets buf, for the prepare command and make targets such as agent's check-proto
+      # (buf generate, then a drift check); any other repo skips the install.
+      - name: Find the repo's buf config
+        id: buf
+        run: |
+          for f in buf.yaml buf.work.yaml buf.gen.yaml; do
+            if [ -f "$f" ]; then
+              echo "Found $f; installing buf."
+              echo "found=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "No buf config at the repo root; not installing buf."
+          echo "found=false" >> "$GITHUB_OUTPUT"
+      - name: Install buf
+        if: steps.buf.outputs.found == 'true'
+        uses: bufbuild/buf-action@37ac33d8960807670a6e9719080e885197b09cc6 # v1.7.0
+        env:
+          # buf-action takes the version from BUF_VERSION when its version input is unset.
+          # renovate: datasource=github-releases depName=bufbuild/buf extractVersion=^v(?<version>.+)$
+          BUF_VERSION: 1.75.0
+        with:
+          # Only installs buf (downloaded with the job's token): no build, lint, format,
+          # breaking, push or PR comment, and no BSR login, which public remote plugins don't
+          # need (unauthenticated BSR calls are rate limited per IP).
+          setup_only: true
       - name: Prepare
         env:
           PREPARE: ${{ inputs.prepare-command }}

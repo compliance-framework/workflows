@@ -442,6 +442,34 @@ func TestFindConfig(t *testing.T) {
 	}
 }
 
+// TestFindBufConfig: the make job installs buf only for a repo with buf's config at its root.
+func TestFindBufConfig(t *testing.T) {
+	src := script(t, goService, "make", "Find the repo's buf config")
+	for _, tc := range []struct{ file, found string }{
+		{"buf.yaml", "true"},
+		{"buf.work.yaml", "true"},
+		{"buf.gen.yaml", "true"},
+		{"", "false"},
+		{"proto/buf.yaml", "false"}, // only the root counts
+	} {
+		t.Run(tc.file, func(t *testing.T) {
+			dir := t.TempDir()
+			if tc.file != "" {
+				path := filepath.Join(dir, tc.file)
+				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if r := run(t, dir, src); r.failed || r.outputs["found"] != tc.found {
+				t.Fatalf("got %v, failed=%v, want found=%s:\n%s", r.outputs, r.failed, tc.found, r.out)
+			}
+		})
+	}
+}
+
 func TestLintArgs(t *testing.T) {
 	need(t, "git")
 	src := script(t, goPlugin, "lint", "Choose the lint arguments")
