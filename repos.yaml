@@ -78,6 +78,14 @@ repos:
     kind: workflows
     release: false
 
+  # The webhook inbox of local-dev's demo stack (image ghcr.io/compliance-framework/demo-inbox).
+  # It depends on no CCF repo and isn't in the charts. release: false keeps it out of the train and
+  # ccf-bump (so its shared-workflow pins are moved by hand); release-please still releases it on
+  # merge, and repo-settings still gives it the `release` environment with the release-bot secrets.
+  - name: demo-inbox
+    kind: go-service
+    release: false
+
   # Plugins and their policy repos, by rollout batch (workstream 3). Plugins and policy repos
   # depend on agent (its runner and OPA version), so they release in agent-action's stage. The
   # tools act on a batch only once it is in active_batches (docs/manifest.md). Default branches
@@ -162,3 +170,4 @@ repos:
   # plugin-probe can't load them yet: skip_probe keeps them out of the train gate.
   - {name: effector-slack-notify, kind: go-plugin, depends_on: [agent], release: true, batch: 4, skip_probe: true}
   - {name: effector-github-settings, kind: go-plugin, depends_on: [agent], release: true, batch: 4, skip_probe: true}
+  - {name: effector-webhook, kind: go-plugin, depends_on: [agent], release: true, batch: 4, skip_probe: true}
