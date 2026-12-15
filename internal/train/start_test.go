@@ -125,8 +125,8 @@ func TestDryRunPlansReposYAMLStages(t *testing.T) {
 			batch = append(batch, r.Name)
 		}
 	}
-	if len(batch) != 66 {
-		t.Fatalf("the active batches have %d released repos, want every batch's 66: %v", len(batch), batch)
+	if len(batch) != 74 {
+		t.Fatalf("the active batches have %d released repos, want every batch's 74: %v", len(batch), batch)
 	}
 	w.tick() // release-please has opened the release PRs
 	e := w.engine(trainDay)
