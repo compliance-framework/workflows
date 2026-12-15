@@ -38,8 +38,8 @@ so the required check still gates every merge.
 
 The cost is merge lag: GitHub would merge as soon as the check passes, while Renovate merges on
 its next run that finds the checks green, and only one PR per repo. `renovate.yml` runs hourly and
-visits each repo's shard in turn, so without more a PR would merge up to one rotation (at most 5
-runs with every batch active, about 5 hours when GitHub starts the runs on time) after its checks
+visits each repo's shard in turn, so without more a PR would merge up to one rotation (at most 6
+runs with every batch active, about 6 hours when GitHub starts the runs on time) after its checks
 pass. The [merge pass](#the-merge-pass) after each live run closes most of that gap: it waits up to
 20 minutes for the checks of the PRs Renovate just opened or rebased, and merges every green one.
 The `schedule` doesn't delay this: it is `at any time` now, and even when it was the 8th and 22nd
@@ -217,16 +217,16 @@ instead:
   their repo's shard.
 - Dry runs write nothing, so they aren't sharded and take every selected repo.
 
-Worst case for non-vulnerability PRs opened across the org, from `repos.yaml` (7 core repos, this
-one included; batch 1 has 30 repos, batch 2 27, batch 3 10, batch 4 2):
+Worst case for non-vulnerability PRs opened across the org, from `repos.yaml` (8 core repos, this
+one and demo-inbox included; batch 1 has 30 repos, batch 2 27, batch 3 17, batch 4 3):
 
 | Active batches | Active repos | Shards | Repos per shard | PRs in one run (of them majors) | Two runs close together | Each repo visited every |
 | --- | --- | --- | --- | --- | --- | --- |
-| none | 7 | 1 | 7 | 28 (7) | 28 (56 across the top of the hour) | 1 run |
-| 1 | 37 | 3 | 13, 12, 12 | 52 (13) | 104 | 3 runs |
-| 1, 2 | 64 | 5 | 13, 13, 13, 13, 12 | 52 (13) | 104 | 5 runs |
-| 1, 2, 3 | 74 | 5 | 15, 15, 15, 15, 14 | 60 (15) | 120 | 5 runs |
-| 1, 2, 3, 4 (today) | 76 | 6 | 13, 13, 13, 13, 12, 12 | 52 (13) | 104 | 6 runs |
+| none | 8 | 1 | 8 | 32 (8) | 32 (64 across the top of the hour) | 1 run |
+| 1 | 38 | 3 | 13, 13, 12 | 52 (13) | 104 | 3 runs |
+| 1, 2 | 65 | 5 | 13, 13, 13, 13, 13 | 52 (13) | 104 | 5 runs |
+| 1, 2, 3 | 82 | 6 | 14, 14, 14, 14, 13, 13 | 56 (14) | 112 | 6 runs |
+| 1, 2, 3, 4 (today) | 85 | 6 | 15, 14, 14, 14, 14, 14 | 60 (15) | 120 | 6 runs |
 
 These are bounds: `prHourlyLimit` (4) per repo of the shard, at most one of them a major. Since a
 major opens only in an hour with no other Renovate PR, a visit in practice opens either the
