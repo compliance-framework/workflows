@@ -242,12 +242,14 @@ The snippets below show only the `uses:` and `with:` keys of that `ci` job.
 
 | Job | Checks |
 | --- | --- |
-| `golangci-lint` | As in `ci-go-plugin.yml` (same job, with the `lint-new-from-merge-base` and `lint-timeout-minutes` inputs). |
+| `golangci-lint` | As in `ci-go-plugin.yml` (same job, with the `lint-new-from-merge-base` and `lint-timeout-minutes` inputs), except that it lints the whole tree by default (see `lint-new-from-merge-base` below). |
 | `go` | `gofmt -l .`, then the prepare command, `go vet ./...`, `go mod tidy` leaves `go.mod`/`go.sum` unchanged, `go test -race ./...`, `go build ./...`. On a pull request, the `toolchain line` check fails when the base branch's `go.mod` has a `toolchain` line and the PR's has none, or one no higher than its `go` line ([docs/renovate.md](docs/renovate.md), Go toolchain). |
 | `make` | The prepare command, then each of `make-targets` (all run even if one fails). With no targets it does nothing and succeeds. |
 
 | Input | Default | What |
 | --- | --- | --- |
+| `lint-new-from-merge-base` | `false` | `false` lints the whole tree, so a finding that a dependency, Go or golangci-lint bump causes on lines the change doesn't touch fails the check. `true` reports only issues the change adds, as in `ci-go-plugin.yml`. |
+| `lint-timeout-minutes` | `15` | As in `ci-go-plugin.yml`. |
 | `make-targets` | `""` | Extra `make` targets, space-separated. |
 | `prepare-command` | `""` | Shell command run first in `go` (after gofmt) and `make`. If it fails, the later checks are skipped. |
 | `images` | `[{}]` | The images the `image` job builds and checks: the same JSON list of `{"name", "dockerfile", "context"}` the repo's release and preview workflows pass to `release-go-image.yml` / `preview.yml`. |
