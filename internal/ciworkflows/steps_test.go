@@ -273,10 +273,10 @@ func TestLintTimeout(t *testing.T) {
 	}
 }
 
-// TestLintNewOnlyDefault pins lint-new-from-merge-base's defaults: go-service lints the whole
+// TestLintNewOnlyDefault pins lint-new-from-merge-base's default: each Go kind lints the whole
 // tree, so a finding a dependency, Go or golangci-lint bump causes on untouched lines fails CI.
 func TestLintNewOnlyDefault(t *testing.T) {
-	for file, want := range map[string]bool{goService: false, goPlugin: true, goLib: true} {
+	for _, file := range []string{goPlugin, goService, goLib} {
 		var wf struct {
 			On struct {
 				Call struct {
@@ -289,8 +289,8 @@ func TestLintNewOnlyDefault(t *testing.T) {
 		}
 		read(t, file, &wf)
 		in, ok := wf.On.Call.Inputs["lint-new-from-merge-base"]
-		if !ok || in.Type != "boolean" || in.Default != want {
-			t.Errorf("%s: lint-new-from-merge-base input = %+v (present %v), want type boolean default %v", file, in, ok, want)
+		if !ok || in.Type != "boolean" || in.Default != false {
+			t.Errorf("%s: lint-new-from-merge-base input = %+v (present %v), want type boolean default false", file, in, ok)
 		}
 	}
 }
