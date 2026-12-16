@@ -7,9 +7,9 @@ on:
   workflow_call:
     inputs:
       lint-new-from-merge-base:
-        description: "Report only lint issues the change adds (vs the PR's merge base, or the pushed range); false lints everything"
+        description: "Report only lint issues the change adds (vs the PR's merge base, or the pushed range); false, the default, lints everything, so a finding a dependency, Go or golangci-lint bump causes on untouched lines fails the check"
         type: boolean
-        default: true
+        default: false
       lint-timeout-minutes:
         description: "Minutes the golangci-lint job may run before it is cancelled"
         type: number

@@ -206,7 +206,7 @@ Go comes from the caller's `go.mod`.
 
 | Input | Default | What |
 | --- | --- | --- |
-| `lint-new-from-merge-base` | `true` | Report only issues the change adds: `--new-from-merge-base=origin/<base>` on PRs, `--new-from-rev=<before>` on pushes (everything when there is no such commit). `false` lints everything. |
+| `lint-new-from-merge-base` | `false` | `false` lints the whole tree, so a finding that a dependency, Go or golangci-lint bump causes on lines the change doesn't touch fails the check. `true` reports only issues the change adds: `--new-from-merge-base=origin/<base>` on PRs, `--new-from-rev=<before>` on pushes (everything when there is no such commit). |
 | `lint-timeout-minutes` | `15` | The `golangci-lint` job's `timeout-minutes`. golangci-lint itself sets no `--timeout` (v2 has none by default), so this is the one limit. |
 
 #### `ci-policies.yml` (kind `policies`)

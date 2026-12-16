@@ -273,6 +273,28 @@ func TestLintTimeout(t *testing.T) {
 	}
 }
 
+// TestLintNewOnlyDefault pins lint-new-from-merge-base's default: each Go kind lints the whole
+// tree, so a finding a dependency, Go or golangci-lint bump causes on untouched lines fails CI.
+func TestLintNewOnlyDefault(t *testing.T) {
+	for _, file := range []string{goPlugin, goService, goLib} {
+		var wf struct {
+			On struct {
+				Call struct {
+					Inputs map[string]struct {
+						Type    string `yaml:"type"`
+						Default any    `yaml:"default"`
+					} `yaml:"inputs"`
+				} `yaml:"workflow_call"`
+			} `yaml:"on"`
+		}
+		read(t, file, &wf)
+		in, ok := wf.On.Call.Inputs["lint-new-from-merge-base"]
+		if !ok || in.Type != "boolean" || in.Default != false {
+			t.Errorf("%s: lint-new-from-merge-base input = %+v (present %v), want type boolean default false", file, in, ok)
+		}
+	}
+}
+
 func TestMakeTargets(t *testing.T) {
 	src := script(t, goService, "make", "make")
 	bin := t.TempDir()
