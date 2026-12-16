@@ -16,7 +16,7 @@ require (
 	github.com/pandatix/go-cvss v0.6.4
 	golang.org/x/crypto v0.60.0
 	golang.org/x/mod v0.43.0
-	google.golang.org/grpc v1.85.0
+	google.golang.org/grpc v1.85.1
 )
 
 require (
