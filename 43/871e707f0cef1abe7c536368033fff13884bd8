@@ -1,0 +1,2 @@
+lisa-addressed:
+CORE-TEST-001: added TestLintNewOnlyDefault (internal/ciworkflows/steps_test.go).
