@@ -2,3 +2,7 @@ lisa-design:
 - Only ci-go-service.yml's default changes (the spec's scope: api, agent); ci-go-plugin.yml and ci-go-lib.yml keep `true`. The lint job stays identical across the three (TestSharedCopies compares the jobs, not the inputs).
 - The input is kept, so a service repo can still opt in to new-only lint with `lint-new-from-merge-base: true`.
 - No new test pinning the default: PoC; the README and the input description document it.
+
+lisa-selfreview:
+pass 1: CORE-TEST-001 (must-fix) the default change had no test that fails without it -> fixed: TestLintNewOnlyDefault pins go-service false, plugin/lib true.
+Local note: cmd/ccf-bump TestGolangImagesFollowGoLine/TestToolchainLineLost fail locally on origin/main too (local Go toolchain environment); unrelated.
