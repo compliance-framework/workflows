@@ -18,7 +18,7 @@ import (
 // ScannerImage is the osv-scanner the tool runs, from its official image, pinned by digest. This
 // repo's renovate.json tracks the line with a custom manager (TestScannerImageRenovate), so
 // Renovate updates it like any other dependency. It is the same tool as ci-common.yml's vulns job.
-const ScannerImage = "ghcr.io/google/osv-scanner:v2.8.0@sha256:ac5adadd5ad1bedcb2b09b68f7955084237754dbcc2cb77220fdb05d3d71cb7e"
+const ScannerImage = "ghcr.io/google/osv-scanner:v2.8.1@sha256:d643fe87a1690564aad3675d994a2b602b03ac8284f54ee832b2222d0c0c2612"
 
 // Platform is the platform the tool pulls and scans: the one the CI runners build and run.
 const Platform = "linux/amd64"
