@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	"golang.org/x/mod/semver"
@@ -43,10 +44,17 @@ type PR struct {
 			FullName string `json:"full_name"`
 		} `json:"repo"` // nil when the fork is gone
 	} `json:"head"`
+	Base struct {
+		Ref  string `json:"ref"`
+		Repo struct {
+			DefaultBranch string `json:"default_branch"`
+		} `json:"repo"`
+	} `json:"base"`
 	Labels    []PRLabel `json:"labels"`
 	AutoMerge any       `json:"auto_merge"` // non-nil while GitHub's native auto-merge is enabled
-	// Mergeable and MergeableState are only in a single PR's response (PullRequest); Mergeable is
-	// nil while GitHub computes it.
+	// Commits (their number), Mergeable and MergeableState are only in a single PR's response
+	// (PullRequest); Mergeable is nil while GitHub computes it.
+	Commits        int    `json:"commits"`
 	Mergeable      *bool  `json:"mergeable"`
 	MergeableState string `json:"mergeable_state"`
 }
@@ -296,8 +304,9 @@ func (g *GitHub) PullRequest(ctx context.Context, repo string, number int) (*PR,
 }
 
 // PRCommitAuthors returns the author login of each commit of PR number, oldest first; "" for a
-// commit whose author GitHub can't link to an account. GitHub lists at most 250 commits. The login
-// comes from the email in the commit, which anyone can set; HeadPushers tells who pushed it.
+// commit whose author GitHub can't link to an account. GitHub lists at most 250 commits (PR.Commits
+// counts them all). The login comes from the email in the commit, which anyone can set;
+// LastActivity tells who pushed.
 func (g *GitHub) PRCommitAuthors(ctx context.Context, repo string, number int) ([]string, error) {
 	var out []string
 	for page := 1; page <= 3; page++ {
@@ -323,27 +332,30 @@ func (g *GitHub) PRCommitAuthors(ctx context.Context, repo string, number int) (
 	return out, nil
 }
 
-// HeadPushers returns the logins of the accounts that set branch to commit sha (a push, a force push
-// or the branch's creation), from the newest 100 entries of the repo's activity log for branch. The
-// login is the account GitHub authenticated the push as, whatever the commits say.
-func (g *GitHub) HeadPushers(ctx context.Context, repo, branch, sha string) ([]string, error) {
-	var activity []struct {
-		After string `json:"after"`
-		Actor *struct {
-			Login string `json:"login"`
-		} `json:"actor"`
-	}
-	q := url.Values{"ref": {"refs/heads/" + branch}, "per_page": {"100"}}
-	if err := g.do(ctx, http.MethodGet, fmt.Sprintf("/repos/%s/%s/activity?%s", g.Owner, repo, q.Encode()), nil, &activity); err != nil {
+// Activity is an entry of a repo's activity log: a change of a branch.
+type Activity struct {
+	Type  string `json:"activity_type"` // push, force_push, branch_creation, branch_deletion, pr_merge, ...
+	After string `json:"after"`         // the branch's head after it
+	Actor struct {
+		Login string `json:"login"`
+	} `json:"actor"` // the account GitHub authenticated, whatever the commits say
+}
+
+// PushedBy reports whether login itself pushed the branch's head, creating the branch included. A
+// PR merged into the branch is not a push: what it was merged onto can be anyone's.
+func (a Activity) PushedBy(login string) bool {
+	return slices.Contains([]string{"push", "force_push", "branch_creation"}, a.Type) && a.Actor.Login != "" && strings.EqualFold(a.Actor.Login, login)
+}
+
+// LastActivity returns the newest entry of the repo's activity log for branch, nil when it has none.
+// The log can lag behind the branch.
+func (g *GitHub) LastActivity(ctx context.Context, repo, branch string) (*Activity, error) {
+	var log []Activity
+	q := url.Values{"ref": {"refs/heads/" + branch}, "direction": {"desc"}, "per_page": {"1"}}
+	if err := g.do(ctx, http.MethodGet, fmt.Sprintf("/repos/%s/%s/activity?%s", g.Owner, repo, q.Encode()), nil, &log); err != nil || len(log) == 0 {
 		return nil, err
 	}
-	var out []string
-	for _, a := range activity {
-		if a.After == sha && a.Actor != nil {
-			out = append(out, a.Actor.Login)
-		}
-	}
-	return out, nil
+	return &log[0], nil
 }
 
 // CheckRun is a run of a check on a commit.

@@ -322,9 +322,9 @@ Each repo gets one branch, **`image-scan/os-patches`**, for all its Dockerfiles.
 5. closes the PR and deletes the branch when nothing is left to patch.
 
 The [merge pass](renovate.md#the-merge-pass) merges `image-scan/*` PRs like `renovate/*` ones:
-labelled `renovate:automerge`, opened by the bot, every commit and the head's push by the bot, not
-`needs-human`, once `ci / required` passes. A dry run writes nothing: it logs the branch, the PR title and the lines it
-would add or remove. A repo whose scan was incomplete is skipped.
+labelled `renovate:automerge`, opened by the bot against the default branch, every commit by the bot, the
+bot the last to push to the branch, not `needs-human`, once `ci / required` passes. A dry run writes
+nothing: it logs the branch, the PR title and the lines it would add or remove. A repo whose scan was incomplete is skipped.
 
 ## The CI check: `ci-image.yml`
 

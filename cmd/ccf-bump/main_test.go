@@ -42,11 +42,11 @@ type fakeGH struct {
 	mergeErrs []error                // returned by the first merges, before mergeErr
 	listErr   error                  // OpenPRs
 	changed   map[int]func(*bump.PR) // PR number -> a change seen by PullRequest only (after the listing)
-	// prAuthors: PR number -> its commits' authors; pushers: head SHA -> who pushed it (default for
-	// both: ccf-release-bot[bot]).
-	prAuthors  map[int][]string
-	pushers    map[string][]string
-	pushersErr error
+	// prAuthors: PR number -> its commits' authors (default: the bot); activity: branch -> its newest
+	// activity on each read (the last repeats; default: the bot's push of its PR's head).
+	prAuthors   map[int][]string
+	activity    map[string][]*bump.Activity
+	activityErr error
 }
 
 func (f *fakeGH) LatestFinal(_ context.Context, repo string) (string, error) {
@@ -91,6 +91,7 @@ func (f *fakeGH) OpenPR(_ context.Context, repo, branch string) (*bump.PR, error
 func newPR(n int, owner, repo, branch, login, typ string) *bump.PR {
 	pr := &bump.PR{Number: n, NodeID: fmt.Sprintf("PR_%d", n), URL: fmt.Sprintf("https://example/%s/%d", repo, n), State: "open"}
 	pr.User.Login, pr.User.Type, pr.Head.Ref = login, typ, branch
+	pr.Base.Ref, pr.Base.Repo.DefaultBranch = "main", "main"
 	pr.Head.Repo = &struct {
 		FullName string `json:"full_name"`
 	}{owner + "/" + repo}
@@ -182,11 +183,30 @@ func (f *fakeGH) PRCommitAuthors(_ context.Context, _ string, n int) ([]string, 
 	}
 	return []string{bot}, nil
 }
-func (f *fakeGH) HeadPushers(_ context.Context, _, _, sha string) ([]string, error) {
-	if p, ok := f.pushers[sha]; ok || f.pushersErr != nil {
-		return p, f.pushersErr
+func (f *fakeGH) LastActivity(ctx context.Context, repo, branch string) (*bump.Activity, error) {
+	if reads := f.activity[branch]; len(reads) > 0 || f.activityErr != nil {
+		if f.activityErr != nil {
+			return nil, f.activityErr
+		}
+		if len(reads) > 1 {
+			f.activity[branch] = reads[1:]
+		}
+		return reads[0], nil
 	}
-	return []string{bot}, nil
+	for _, pr := range f.open {
+		if pr.Head.Ref == branch {
+			now, err := f.PullRequest(ctx, repo, pr.Number)
+			return activity("push", bot, now.Head.SHA), err
+		}
+	}
+	return nil, nil
+}
+
+// activity is an entry of the activity log: login's change of a branch to head after.
+func activity(typ, login, after string) *bump.Activity {
+	a := &bump.Activity{Type: typ, After: after}
+	a.Actor.Login = login
+	return a
 }
 func (f *fakeGH) CheckRuns(_ context.Context, _, sha, name string) ([]bump.CheckRun, error) {
 	if name != "ci / required" {

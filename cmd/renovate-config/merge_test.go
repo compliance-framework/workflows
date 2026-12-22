@@ -16,13 +16,14 @@ import (
 const bot = "ccf-release-bot[bot]"
 
 // fakeGH serves open PRs per repo, ci / required runs per head SHA (the last entry repeats) and
-// commit authors per PR and head pushers per head SHA (default: the bot), and records merges.
+// commit authors per PR and the newest activity per branch (default: the bot's push of its PR's head),
+// and records merges.
 type fakeGH struct {
 	owner   string
 	open    map[string][]bump.PR
 	checks  map[string][][]bump.CheckRun
 	authors map[int][]string
-	pushers map[string][]string
+	last    map[string]bump.Activity
 	merges  []string
 }
 
@@ -56,11 +57,24 @@ func (f *fakeGH) PRCommitAuthors(_ context.Context, _ string, number int) ([]str
 	return f.authors[number], nil
 }
 
-func (f *fakeGH) HeadPushers(_ context.Context, _, _, sha string) ([]string, error) {
-	if p, ok := f.pushers[sha]; ok {
-		return p, nil
+func (f *fakeGH) LastActivity(_ context.Context, repo, branch string) (*bump.Activity, error) {
+	if a, ok := f.last[branch]; ok {
+		return &a, nil
 	}
-	return []string{bot}, nil
+	for _, p := range f.open[repo] {
+		if p.Head.Ref == branch {
+			a := pushed(bot, p.Head.SHA)
+			return &a, nil
+		}
+	}
+	return nil, nil
+}
+
+// pushed is login's push of sha in the activity log.
+func pushed(login, sha string) bump.Activity {
+	a := bump.Activity{Type: "push", After: sha}
+	a.Actor.Login = login
+	return a
 }
 
 func (f *fakeGH) Merge(_ context.Context, repo string, number int, sha, title string) error {
@@ -75,6 +89,7 @@ func renovatePR(n int, branch, login string, labels ...string) bump.PR {
 	p.Number, p.Title, p.State = n, fmt.Sprintf("fix(deps): update security fixes %d", n), "open"
 	p.User.Login = login
 	p.Head.Ref, p.Head.SHA = branch, fmt.Sprintf("sha%d", n)
+	p.Base.Ref, p.Base.Repo.DefaultBranch = "main", "main"
 	p.Head.Repo = &struct {
 		FullName string `json:"full_name"`
 	}{"compliance-framework/mock-plugin-1"}
@@ -125,7 +140,7 @@ func TestMergeCandidates(t *testing.T) {
 		}},
 		checks:  map[string][][]bump.CheckRun{},
 		authors: map[int][]string{1: {bot}, 2: {bot, bot}, 7: {bot, "someone"}, 8: {""}, 11: {bot}, 12: {bot, "someone"}, 13: {bot}, 14: {bot, bot}},
-		pushers: map[string][]string{"sha14": {"someone"}},
+		last:    map[string]bump.Activity{"renovate/security-gomod-w": pushed("someone", "sha14")},
 	}
 	for n := 1; n <= 14; n++ {
 		gh.checks[fmt.Sprintf("sha%d", n)] = green()
@@ -154,7 +169,7 @@ func TestMergeCandidates(t *testing.T) {
 		"mock-plugin-1#6: labelled needs-human; left for a person",
 		"mock-plugin-1#7: not every commit is authored by ccf-release-bot[bot]; left for a person",
 		"mock-plugin-1#8: not every commit is authored by ccf-release-bot[bot]; left for a person",
-		"mock-plugin-1#14: head sha14 was not pushed by ccf-release-bot[bot]; left for a person",
+		"mock-plugin-1#14: the newest change of its branch (push by someone) is not a push by ccf-release-bot[bot]; left for a person",
 		"mock-plugin-1#10: not every commit is authored by ccf-release-bot[bot]; left for a person",
 	} {
 		if !strings.Contains(out, s) {

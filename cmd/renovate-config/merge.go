@@ -32,10 +32,11 @@ type mergeEnv struct {
 // token is scoped to) as the token's identity: Renovate itself merges at most one PR per repo per
 // run (docs/renovate.md#the-merge-pass). A PR qualifies when it is labelled renovate:automerge,
 // from a renovate/* branch, or an image-scan/* one (image-scan's OS package patches,
-// docs/image-scan.md#os-package-patches), of the repo itself, opened by --author, every commit authored
-// and the head pushed by --author (nobody else pushed to it), and not labelled needs-human; it merges
-// once the newest run of --required-check on its head succeeded. --dry-run off merges; any other
-// value prints what it would merge.
+// docs/image-scan.md#os-package-patches), of the repo itself, opened by --author against the default
+// branch, every commit authored by --author, the newest change of the branch --author's push of its
+// head (nobody else pushed to it since), and not labelled needs-human; it merges once the newest run
+// of --required-check on its head succeeded. --dry-run off merges; any other value prints what it
+// would merge.
 func merge(ctx context.Context, args []string, e mergeEnv) error {
 	fs := flag.NewFlagSet("renovate-config merge", flag.ContinueOnError)
 	path := fs.String("manifest", manifest.DefaultPath, "path to the repo manifest")

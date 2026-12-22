@@ -62,6 +62,9 @@ func TestMerge(t *testing.T) {
 	// queued is mock-plugin-2#30's refusal (run 37915939413): the labeled run was queued.
 	queued := &bump.StatusError{Method: "PUT", Path: "/repos/compliance-framework/mock-ui/pulls/1/merge", Code: 405,
 		Body: []byte(`{"message":"Repository rule violations found\n\nRequired status check \"ci / required\" is queued.\n\n"}`)}
+	last := func(reads ...*bump.Activity) map[string][]*bump.Activity {
+		return map[string][]*bump.Activity{"ccf-bump/sync-2026-10-08": reads}
+	}
 	for name, tc := range map[string]struct {
 		fake  func(*fakeGH)
 		flags []string
@@ -171,31 +174,74 @@ func TestMerge(t *testing.T) {
 			},
 			out: []string{"mock-ui#1: not every commit is authored by ccf-release-bot[bot]; left for a person"},
 		},
+		"more commits than GitHub lists": {
+			fake: func(f *fakeGH) {
+				f.checks["sha1"], f.prAuthors = green, map[int][]string{1: slices.Repeat([]string{bot}, 250)}
+				f.changed = map[int]func(*bump.PR){1: func(p *bump.PR) { p.Commits = 251 }}
+			},
+			out: []string{"mock-ui#1: GitHub lists only 250 of its 251 commits; left for a person"},
+		},
+		"as many commits as GitHub lists": {
+			fake: func(f *fakeGH) {
+				f.checks["sha1"], f.prAuthors = green, map[int][]string{1: slices.Repeat([]string{bot}, 250)}
+				f.changed = map[int]func(*bump.PR){1: func(p *bump.PR) { p.Commits = 250 }}
+			},
+			calls: []string{merged(1)},
+		},
+		"its base changed to another branch": {
+			fake: func(f *fakeGH) {
+				f.checks["sha1"] = green
+				f.changed = map[int]func(*bump.PR){1: func(p *bump.PR) { p.Base.Ref = "ccf-bump/sync-2026-10-07" }}
+			},
+			out: []string{`mock-ui#1: its base is "ccf-bump/sync-2026-10-07", not the default branch; left for a person`},
+		},
 		"commits authored as the bot, pushed by someone else": {
 			fake: func(f *fakeGH) {
 				f.checks["sha1"], f.prAuthors = green, map[int][]string{1: {bot, bot}}
-				f.pushers = map[string][]string{"sha1": {"someone"}}
+				f.activity = last(activity("push", "someone", "sha1"))
 			},
-			out: []string{"mock-ui#1: head sha1 was not pushed by ccf-release-bot[bot]; left for a person"},
+			out: []string{"mock-ui#1: the newest change of its branch (push by someone) is not a push by ccf-release-bot[bot]; left for a person"},
 		},
-		"no push of the head listed": {
-			fake: func(f *fakeGH) { f.checks["sha1"], f.pushers = green, map[string][]string{"sha1": nil} },
-			out:  []string{"mock-ui#1: head sha1 was not pushed by ccf-release-bot[bot]; left for a person"},
+		"the head is a PR the bot merged into the branch": {
+			fake: func(f *fakeGH) { f.checks["sha1"], f.activity = green, last(activity("pr_merge", bot, "sha1")) },
+			out:  []string{"mock-ui#1: the newest change of its branch (pr_merge by ccf-release-bot[bot]) is not a push by ccf-release-bot[bot]; left for a person"},
 		},
-		"the bot's head, put back by someone else": {
+		"the bot's head, put back by someone else": { // the current or an older one: the bot's own push of it is not the newest
+			fake: func(f *fakeGH) { f.checks["sha1"], f.activity = green, last(activity("force_push", "someone", "sha1")) },
+			out:  []string{"mock-ui#1: the newest change of its branch (force_push by someone) is not a push by ccf-release-bot[bot]; left for a person"},
+		},
+		"an older head of the bot's, its newest push another head": {
+			fake: func(f *fakeGH) { f.checks["sha1"], f.activity = green, last(activity("push", bot, "sha2")) },
+			out:  []string{"mock-ui#1: still pending (the activity log does not show head sha1 as the newest change yet)"},
+		},
+		"nobody in the log entry": {
+			fake: func(f *fakeGH) { f.checks["sha1"], f.activity = green, last(activity("push", "", "sha1")) },
+			out:  []string{"mock-ui#1: the newest change of its branch (push by unknown) is not a push by ccf-release-bot[bot]; left for a person"},
+		},
+		"the log is late, then shows the bot's push within --wait": {
 			fake: func(f *fakeGH) {
-				f.checks["sha1"], f.pushers = green, map[string][]string{"sha1": {"someone", bot}}
+				f.checks["sha1"], f.activity = green, last(nil, activity("push", bot, "old1"), activity("force_push", bot, "sha1"))
 			},
+			flags: []string{"--wait", "20m"},
 			calls: []string{merged(1)},
+			slept: 2,
+		},
+		"the log is late, then shows someone else's push within --wait": {
+			fake: func(f *fakeGH) {
+				f.checks["sha1"], f.activity = green, last(activity("push", bot, "old1"), activity("push", "someone", "sha1"))
+			},
+			flags: []string{"--wait", "20m"},
+			out:   []string{"(push by someone) is not a push by"},
+			slept: 1,
 		},
 		"someone else pushes while the check is pending": {
 			fake: func(f *fakeGH) {
 				f.checks["sha1"], f.checks["new1"] = green, green
 				f.changed = map[int]func(*bump.PR){1: func(p *bump.PR) { p.Head.SHA = "new1" }}
-				f.pushers = map[string][]string{"new1": {"someone"}}
+				f.activity = last(activity("push", "someone", "new1"))
 			},
 			flags: []string{"--wait", "20m"},
-			out:   []string{"mock-ui#1: head new1 was not pushed by ccf-release-bot[bot]; left for a person"},
+			out:   []string{"mock-ui#1: the newest change of its branch (push by someone) is not a push by ccf-release-bot[bot]; left for a person"},
 			slept: 1,
 		},
 		"dry run": {
@@ -262,7 +308,7 @@ func TestMergeOnlyItsOwnPRs(t *testing.T) {
 }
 
 func TestMergeChangedMeanwhile(t *testing.T) {
-	args, e, gh, out, _ := mergeSetup(t, botPR(1, "ccf-bump/sync-2026-10-08", bot), botPR(2, "ccf-bump/sync-2026-10-08", bot),
+	args, e, gh, out, _ := mergeSetup(t, botPR(1, "ccf-bump/sync-2026-10-07", bot), botPR(2, "ccf-bump/sync-2026-10-08", bot),
 		botPR(3, "ccf-bump/train-2026-10-08", bot))
 	for _, sha := range []string{"sha1", "sha2", "new2", "sha3"} {
 		gh.checks[sha] = [][]bump.CheckRun{{check("completed", "success")}}
@@ -298,9 +344,9 @@ func TestMergeErrors(t *testing.T) {
 		t.Errorf("error = %v\n%s", err, out)
 	}
 	args, e, gh, out, _ = mergeSetup(t, botPR(1, "ccf-bump/sync-2026-10-08", bot))
-	gh.checks["sha1"], gh.pushersErr = [][]bump.CheckRun{{check("completed", "success")}}, fmt.Errorf("502 Bad Gateway")
+	gh.checks["sha1"], gh.activityErr = [][]bump.CheckRun{{check("completed", "success")}}, fmt.Errorf("502 Bad Gateway")
 	err = run(context.Background(), args, e)
-	if err == nil || !strings.Contains(err.Error(), "mock-ui#1: list pushes: 502 Bad Gateway") || len(gh.calls) > 0 {
+	if err == nil || !strings.Contains(err.Error(), "mock-ui#1: read activity log: 502 Bad Gateway") || len(gh.calls) > 0 {
 		t.Errorf("error = %v, calls %q\n%s", err, gh.calls, out)
 	}
 	for flags, want := range map[string]string{

@@ -9,8 +9,9 @@ import (
 
 // mergeAll merges the green ccf-bump:automerge PRs of repos as the token's identity, so the
 // ccf-review bypass applies (GitHub's native auto-merge never applies it; docs/ccf-bump.md): those
-// from a ccf-bump/* branch of the repo itself, opened by --author, every commit authored and the head
-// pushed by --author (nobody else pushed to it), and not labelled needs-human.
+// from a ccf-bump/* branch of the repo itself, opened by --author against the default branch, every
+// commit authored by --author, the newest change of the branch --author's push of its head (nobody
+// else pushed to it since), and not labelled needs-human.
 // Renovate, release-please and people's PRs never qualify. Listing or reading a PR failing fails
 // the run; a PR it leaves (failing, conflicting, refused) is a warning.
 func (b *bumper) mergeAll(ctx context.Context, repos []string) error {
