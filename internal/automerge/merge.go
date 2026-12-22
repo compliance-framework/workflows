@@ -27,10 +27,13 @@ type GitHub interface {
 	Merge(ctx context.Context, repo string, number int, sha, title string) error
 }
 
-// CommitAuthors lists the author login of each commit of a PR ("" for a commit GitHub can't link
-// to an account); *bump.GitHub implements it.
+// CommitAuthors tells whose work a PR's branch is; *bump.GitHub implements it. PRCommitAuthors lists
+// the author login of each commit of a PR ("" for a commit GitHub can't link to an account), which
+// GitHub takes from the email in the commit, so whoever made the commit chose it. HeadPushers lists
+// the accounts that pushed sha as the head of branch, which GitHub takes from the push's credentials.
 type CommitAuthors interface {
 	PRCommitAuthors(ctx context.Context, repo string, number int) ([]string, error)
+	HeadPushers(ctx context.Context, repo, branch, sha string) ([]string, error)
 }
 
 // Merger is one merge pass: it merges the open PRs labelled Label, from a branch of
@@ -46,8 +49,9 @@ type Merger struct {
 	Required       string   // the check that must pass on the head, e.g. "ci / required"
 	Wait           time.Duration
 	DryRun         bool
-	// Commits, when set, also requires every commit of the PR to be authored by Author, so a PR
-	// someone else pushed to is left for a person (Renovate's own "modified branch" rule).
+	// Commits, when set, also requires every commit of the PR to be authored by Author and its head
+	// to have been pushed by Author, so a PR someone else pushed to is left for a person (Renovate's
+	// own "modified branch" rule, which goes by the author alone).
 	Commits CommitAuthors
 	Out     io.Writer
 	Warn    func(format string, args ...any) // a PR it leaves: failing, conflicting, refused
@@ -183,6 +187,14 @@ func (m *Merger) tryMerge(ctx context.Context, c *candidate) (bool, error) {
 		}
 		if !allBy(authors, m.Author) {
 			fmt.Fprintf(m.Out, "%s: not every commit is authored by %s; left for a person\n", c, m.Author)
+			return false, nil
+		}
+		pushers, err := m.Commits.HeadPushers(ctx, c.repo, c.pr.Head.Ref, c.pr.Head.SHA)
+		if err != nil {
+			return false, fmt.Errorf("list pushes: %w", err)
+		}
+		if !slices.ContainsFunc(pushers, func(p string) bool { return strings.EqualFold(p, m.Author) }) {
+			fmt.Fprintf(m.Out, "%s: head %s was not pushed by %s; left for a person\n", c, short(c.pr.Head.SHA), m.Author)
 			return false, nil
 		}
 	}

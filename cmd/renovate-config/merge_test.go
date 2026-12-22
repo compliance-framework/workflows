@@ -16,12 +16,13 @@ import (
 const bot = "ccf-release-bot[bot]"
 
 // fakeGH serves open PRs per repo, ci / required runs per head SHA (the last entry repeats) and
-// commit authors per PR, and records merges.
+// commit authors per PR and head pushers per head SHA (default: the bot), and records merges.
 type fakeGH struct {
 	owner   string
 	open    map[string][]bump.PR
 	checks  map[string][][]bump.CheckRun
 	authors map[int][]string
+	pushers map[string][]string
 	merges  []string
 }
 
@@ -53,6 +54,13 @@ func (f *fakeGH) CheckRuns(_ context.Context, _, sha, _ string) ([]bump.CheckRun
 
 func (f *fakeGH) PRCommitAuthors(_ context.Context, _ string, number int) ([]string, error) {
 	return f.authors[number], nil
+}
+
+func (f *fakeGH) HeadPushers(_ context.Context, _, _, sha string) ([]string, error) {
+	if p, ok := f.pushers[sha]; ok {
+		return p, nil
+	}
+	return []string{bot}, nil
 }
 
 func (f *fakeGH) Merge(_ context.Context, repo string, number int, sha, title string) error {
@@ -113,11 +121,13 @@ func TestMergeCandidates(t *testing.T) {
 			renovatePR(11, "image-scan/os-patches", bot),     // image-scan's OS package patches
 			renovatePR(12, "image-scan/os-patches", bot),     // a person pushed to it
 			renovatePR(13, "imagescan/os-patches", bot),      // not image-scan/
+			renovatePR(14, "renovate/security-gomod-w", bot), // a person pushed a commit authored as the bot
 		}},
 		checks:  map[string][][]bump.CheckRun{},
-		authors: map[int][]string{1: {bot}, 2: {bot, bot}, 7: {bot, "someone"}, 8: {""}, 11: {bot}, 12: {bot, "someone"}, 13: {bot}},
+		authors: map[int][]string{1: {bot}, 2: {bot, bot}, 7: {bot, "someone"}, 8: {""}, 11: {bot}, 12: {bot, "someone"}, 13: {bot}, 14: {bot, bot}},
+		pushers: map[string][]string{"sha14": {"someone"}},
 	}
-	for n := 1; n <= 13; n++ {
+	for n := 1; n <= 14; n++ {
 		gh.checks[fmt.Sprintf("sha%d", n)] = green()
 	}
 	out, _, err := runMerge(t, gh, "--repos", "mock-plugin-1", "--dry-run", "off")
@@ -144,6 +154,7 @@ func TestMergeCandidates(t *testing.T) {
 		"mock-plugin-1#6: labelled needs-human; left for a person",
 		"mock-plugin-1#7: not every commit is authored by ccf-release-bot[bot]; left for a person",
 		"mock-plugin-1#8: not every commit is authored by ccf-release-bot[bot]; left for a person",
+		"mock-plugin-1#14: head sha14 was not pushed by ccf-release-bot[bot]; left for a person",
 		"mock-plugin-1#10: not every commit is authored by ccf-release-bot[bot]; left for a person",
 	} {
 		if !strings.Contains(out, s) {

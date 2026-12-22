@@ -165,6 +165,39 @@ func TestMerge(t *testing.T) {
 			calls: []string{merged(1)},
 			out:   []string{"::warning::ccf-bump: mock-ui#1: merge refused: 405 Method Not Allowed"},
 		},
+		"a commit by someone else": {
+			fake: func(f *fakeGH) {
+				f.checks["sha1"], f.prAuthors = green, map[int][]string{1: {bot, "someone"}}
+			},
+			out: []string{"mock-ui#1: not every commit is authored by ccf-release-bot[bot]; left for a person"},
+		},
+		"commits authored as the bot, pushed by someone else": {
+			fake: func(f *fakeGH) {
+				f.checks["sha1"], f.prAuthors = green, map[int][]string{1: {bot, bot}}
+				f.pushers = map[string][]string{"sha1": {"someone"}}
+			},
+			out: []string{"mock-ui#1: head sha1 was not pushed by ccf-release-bot[bot]; left for a person"},
+		},
+		"no push of the head listed": {
+			fake: func(f *fakeGH) { f.checks["sha1"], f.pushers = green, map[string][]string{"sha1": nil} },
+			out:  []string{"mock-ui#1: head sha1 was not pushed by ccf-release-bot[bot]; left for a person"},
+		},
+		"the bot's head, put back by someone else": {
+			fake: func(f *fakeGH) {
+				f.checks["sha1"], f.pushers = green, map[string][]string{"sha1": {"someone", bot}}
+			},
+			calls: []string{merged(1)},
+		},
+		"someone else pushes while the check is pending": {
+			fake: func(f *fakeGH) {
+				f.checks["sha1"], f.checks["new1"] = green, green
+				f.changed = map[int]func(*bump.PR){1: func(p *bump.PR) { p.Head.SHA = "new1" }}
+				f.pushers = map[string][]string{"new1": {"someone"}}
+			},
+			flags: []string{"--wait", "20m"},
+			out:   []string{"mock-ui#1: head new1 was not pushed by ccf-release-bot[bot]; left for a person"},
+			slept: 1,
+		},
 		"dry run": {
 			fake:  func(f *fakeGH) { f.checks["sha1"] = green },
 			flags: []string{"--dry-run", "--wait", "20m"},
@@ -263,6 +296,12 @@ func TestMergeErrors(t *testing.T) {
 	err := run(context.Background(), args, e)
 	if err == nil || !strings.Contains(err.Error(), "mock-ui: list open PRs: 502 Bad Gateway") {
 		t.Errorf("error = %v\n%s", err, out)
+	}
+	args, e, gh, out, _ = mergeSetup(t, botPR(1, "ccf-bump/sync-2026-10-08", bot))
+	gh.checks["sha1"], gh.pushersErr = [][]bump.CheckRun{{check("completed", "success")}}, fmt.Errorf("502 Bad Gateway")
+	err = run(context.Background(), args, e)
+	if err == nil || !strings.Contains(err.Error(), "mock-ui#1: list pushes: 502 Bad Gateway") || len(gh.calls) > 0 {
+		t.Errorf("error = %v, calls %q\n%s", err, gh.calls, out)
 	}
 	for flags, want := range map[string]string{
 		"merge":                  "merge takes one of --all or --repos",

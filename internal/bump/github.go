@@ -296,7 +296,8 @@ func (g *GitHub) PullRequest(ctx context.Context, repo string, number int) (*PR,
 }
 
 // PRCommitAuthors returns the author login of each commit of PR number, oldest first; "" for a
-// commit whose author GitHub can't link to an account. GitHub lists at most 250 commits.
+// commit whose author GitHub can't link to an account. GitHub lists at most 250 commits. The login
+// comes from the email in the commit, which anyone can set; HeadPushers tells who pushed it.
 func (g *GitHub) PRCommitAuthors(ctx context.Context, repo string, number int) ([]string, error) {
 	var out []string
 	for page := 1; page <= 3; page++ {
@@ -317,6 +318,29 @@ func (g *GitHub) PRCommitAuthors(ctx context.Context, repo string, number int) (
 		}
 		if len(commits) < 100 {
 			break
+		}
+	}
+	return out, nil
+}
+
+// HeadPushers returns the logins of the accounts that set branch to commit sha (a push, a force push
+// or the branch's creation), from the newest 100 entries of the repo's activity log for branch. The
+// login is the account GitHub authenticated the push as, whatever the commits say.
+func (g *GitHub) HeadPushers(ctx context.Context, repo, branch, sha string) ([]string, error) {
+	var activity []struct {
+		After string `json:"after"`
+		Actor *struct {
+			Login string `json:"login"`
+		} `json:"actor"`
+	}
+	q := url.Values{"ref": {"refs/heads/" + branch}, "per_page": {"100"}}
+	if err := g.do(ctx, http.MethodGet, fmt.Sprintf("/repos/%s/%s/activity?%s", g.Owner, repo, q.Encode()), nil, &activity); err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, a := range activity {
+		if a.After == sha && a.Actor != nil {
+			out = append(out, a.Actor.Login)
 		}
 	}
 	return out, nil

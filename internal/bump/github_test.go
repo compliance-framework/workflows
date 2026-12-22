@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -341,5 +342,33 @@ func TestGitHubPRCommitAuthors(t *testing.T) {
 	}
 	if _, err := g.PRCommitAuthors(context.Background(), "ui", 4); err == nil {
 		t.Error("PRCommitAuthors of a missing PR: want an error")
+	}
+}
+
+func TestGitHubHeadPushers(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.RequestURI() != "/repos/o/ui/activity?per_page=100&ref=refs%2Fheads%2Fccf-bump%2Fsync-2026-10-08" {
+			http.NotFound(w, r)
+			return
+		}
+		fmt.Fprint(w, `[
+			{"activity_type":"force_push","before":"bbb","after":"aaa","actor":{"login":"someone"}},
+			{"activity_type":"push","before":"aaa","after":"bbb","actor":{"login":"someone-else"}},
+			{"activity_type":"push","before":"ccc","after":"aaa","actor":null},
+			{"activity_type":"branch_creation","before":"000","after":"aaa","actor":{"login":"ccf-release-bot[bot]"}}]`)
+	}))
+	defer srv.Close()
+	g := &GitHub{BaseURL: srv.URL, Owner: "o"}
+	for sha, want := range map[string][]string{
+		"aaa": {"someone", "ccf-release-bot[bot]"},
+		"bbb": {"someone-else"},
+		"ccc": nil, // only a before
+	} {
+		if got, err := g.HeadPushers(context.Background(), "ui", "ccf-bump/sync-2026-10-08", sha); err != nil || !slices.Equal(got, want) {
+			t.Errorf("HeadPushers(%s) = %q, %v; want %q", sha, got, err, want)
+		}
+	}
+	if _, err := g.HeadPushers(context.Background(), "ui", "other", "aaa"); err == nil {
+		t.Error("HeadPushers on a 404: want an error")
 	}
 }

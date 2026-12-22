@@ -42,6 +42,11 @@ type fakeGH struct {
 	mergeErrs []error                // returned by the first merges, before mergeErr
 	listErr   error                  // OpenPRs
 	changed   map[int]func(*bump.PR) // PR number -> a change seen by PullRequest only (after the listing)
+	// prAuthors: PR number -> its commits' authors; pushers: head SHA -> who pushed it (default for
+	// both: ccf-release-bot[bot]).
+	prAuthors  map[int][]string
+	pushers    map[string][]string
+	pushersErr error
 }
 
 func (f *fakeGH) LatestFinal(_ context.Context, repo string) (string, error) {
@@ -170,6 +175,18 @@ func (f *fakeGH) PullRequest(_ context.Context, repo string, n int) (*bump.PR, e
 		c(&cp)
 	}
 	return &cp, nil
+}
+func (f *fakeGH) PRCommitAuthors(_ context.Context, _ string, n int) ([]string, error) {
+	if a, ok := f.prAuthors[n]; ok {
+		return a, nil
+	}
+	return []string{bot}, nil
+}
+func (f *fakeGH) HeadPushers(_ context.Context, _, _, sha string) ([]string, error) {
+	if p, ok := f.pushers[sha]; ok || f.pushersErr != nil {
+		return p, f.pushersErr
+	}
+	return []string{bot}, nil
 }
 func (f *fakeGH) CheckRuns(_ context.Context, _, sha, name string) ([]bump.CheckRun, error) {
 	if name != "ci / required" {

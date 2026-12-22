@@ -52,6 +52,8 @@ type GitHub interface {
 	AddLabel(ctx context.Context, repo string, number int, l bump.Label) error
 	RemoveLabel(ctx context.Context, repo string, number int, name string) error
 	PullRequest(ctx context.Context, repo string, number int) (*bump.PR, error)
+	PRCommitAuthors(ctx context.Context, repo string, number int) ([]string, error)
+	HeadPushers(ctx context.Context, repo, branch, sha string) ([]string, error)
 	CheckRuns(ctx context.Context, repo, sha, name string) ([]bump.CheckRun, error)
 	Merge(ctx context.Context, repo string, number int, sha, title string) error
 }

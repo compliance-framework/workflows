@@ -285,10 +285,12 @@ required check still gates it.
 `ccf-bump:automerge`, from a `ccf-bump/*` branch of the repo itself (not a fork), opened by
 `--author` (default `ccf-release-bot[bot]`; the workflows pass the token's app), and not labelled
 `needs-human` (a person can hold a PR by adding it). Renovate, release-please and people's PRs never
-qualify. For each, at its head commit it reads every run of `ci / required` (`--required-check`):
-a commit can have several, e.g. when adding the label re-triggers the callers' `ci.yml` on
-`labeled`. While any run is queued or in progress the PR is pending; otherwise the newest run (by
-start time, then ID) decides.
+qualify. Every commit must also be authored by `--author`, and the head pushed by it according to the
+repo's activity log (a commit's author is whatever its email says; the log records the account that
+pushed), so a PR someone else pushed to is left for a person. For each, at its head commit it reads
+every run of `ci / required` (`--required-check`): a commit can have several, e.g. when adding the
+label re-triggers the callers' `ci.yml` on `labeled`. While any run is queued or in progress the PR
+is pending; otherwise the newest run (by start time, then ID) decides.
 
 | State | What merge does |
 | --- | --- |
@@ -297,9 +299,9 @@ start time, then ID) decides.
 | conflicting with its base | leaves it, with a warning |
 | a run queued or running, no run yet, mergeability not computed, or GitHub refusing the merge with 405 "Required status check … is expected" (or `queued`, `in progress`, `pending`: a run started after the runs were read) | pending: with `--wait D` it looks again every 30s for up to `D`, then reports what is still pending (a later pass merges it) |
 
-Any other merge GitHub refuses is a warning; failing to list a repo's PRs, or to read a PR or its check,
-fails the run (the other repos still run). It removes no label. `--dry-run` prints what it would
-merge and doesn't wait. The train merges its own train-mode bump PRs; one merge pass merging
+Any other merge GitHub refuses is a warning; failing to list a repo's PRs, or to read a PR, its check,
+commits or pushes, fails the run (the other repos still run). It removes no label. `--dry-run` prints
+what it would merge and doesn't wait. The train merges its own train-mode bump PRs; one merge pass merging
 them first is harmless. `renovate.yml` runs the same logic (`internal/automerge`) on Renovate's
 PRs with `renovate-config merge` ([renovate.md](renovate.md#the-merge-pass)).
 
