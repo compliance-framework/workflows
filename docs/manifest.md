@@ -144,7 +144,8 @@ CI runs it in its own job, `manifest-coverage` in `ci.yml`, on `repos.yaml` with
 own token, which sees the organisation's public repos: a private repo matching a pattern isn't
 required until it is made public, and a listed repo must be public or have `private: true`. The check
 says nothing about a private entry the token doesn't see, so a wrong name there shows only in a
-`repo-settings` run.
+`repo-settings` run. It then fails a default run for every repo, before anything is read or written;
+name the other repos in `repos` until the entry is fixed.
 
 The coverage job is advisory: it isn't in the `ci / required` job's `needs`, so it doesn't gate
 merges. A new, renamed or archived `plugin-*` repo (or a GitHub API error) turns it red on every PR
