@@ -171,6 +171,8 @@ repos:
   - {name: plugin-aws-iam-user-policies, kind: policies, depends_on: [agent], release: true, batch: 3}
   - {name: plugin-gcp-storage, kind: go-plugin, depends_on: [agent], release: true, batch: 3}
   - {name: plugin-gcp-storage-policies, kind: policies, depends_on: [agent], release: true, batch: 3}
+  - {name: plugin-gcp-cloudrun, kind: go-plugin, depends_on: [agent], release: true, batch: 3}
+  - {name: plugin-gcp-cloudrun-policies, kind: policies, depends_on: [agent], release: true, batch: 3}
 
   # Batch 4: effectors. Kind go-plugin: they are Go agent plugins released with goreleaser + gooci
   # (release-go-plugin.yml), but they serve agent/effector, not the collector runner, so

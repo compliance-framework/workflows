@@ -81,7 +81,7 @@ func TestRunDryRunInactive(t *testing.T) {
 }
 
 // TestSelectReposByBatchReposYAML: every batch of repos.yaml is active (1, 2, 3 and 4), so the selection is the released
-// core repos plus every batch's 74 released repos, in stage order. The inactive-batch paths are covered on
+// core repos plus every batch's 76 released repos, in stage order. The inactive-batch paths are covered on
 // testdata/batches.yaml above.
 func TestSelectReposByBatchReposYAML(t *testing.T) {
 	m, err := manifest.Load("../../repos.yaml")
@@ -99,7 +99,7 @@ func TestSelectReposByBatchReposYAML(t *testing.T) {
 	}
 	slices.Sort(third)
 	want := slices.Concat([]string{"api", "gooci", "agent", "ui"}, third, []string{"helm-charts"})
-	if got, err := selectRepos(m, "", false); err != nil || len(got) != 80 || !slices.Equal(got, want) {
+	if got, err := selectRepos(m, "", false); err != nil || len(got) != 82 || !slices.Equal(got, want) {
 		t.Errorf("repos.yaml: got %v, %v; want %v", got, err, want)
 	}
 }
