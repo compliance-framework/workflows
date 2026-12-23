@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.11.0](https://github.com/compliance-framework/workflows/compare/v1.10.0...v1.11.0) (2026-12-23)
+
+
+### Features
+
+* **ci-go-service:** install buf for repos that define protobuf ([#208](https://github.com/compliance-framework/workflows/issues/208)) ([eeefbb9](https://github.com/compliance-framework/workflows/commit/eeefbb9784ba3fabc62657e894ad17a40d0031cc))
+* **manifest:** activate batch 4 (effectors) ([#203](https://github.com/compliance-framework/workflows/issues/203)) ([3d4a1a1](https://github.com/compliance-framework/workflows/commit/3d4a1a12ec0aa61813c115fd7e725245591b87ff))
+* **manifest:** add effector-webhook and demo-inbox ([#211](https://github.com/compliance-framework/workflows/issues/211)) ([1825b71](https://github.com/compliance-framework/workflows/commit/1825b719311373dc34172fef8a7fa037ddcad45c))
+* **manifest:** add plugin-gcp-cloudrun and its policies ([#217](https://github.com/compliance-framework/workflows/issues/217)) ([5f087e3](https://github.com/compliance-framework/workflows/commit/5f087e33305197afc83cb144382102d6f5669096))
+* **repo-settings:** manage private repos, add ccf-plugin-roadmap ([#218](https://github.com/compliance-framework/workflows/issues/218)) ([9985855](https://github.com/compliance-framework/workflows/commit/99858553cb94bcd77d016c20d99e0ff29a92232c))
+
+
+### Bug Fixes
+
+* **ccf-bump:** merge only PRs whose commits and head push are the bot's ([#216](https://github.com/compliance-framework/workflows/issues/216)) ([4dd7fb9](https://github.com/compliance-framework/workflows/commit/4dd7fb9fb79a792e009b562e52aec84e1b355a26))
+* **ci:** lint the whole tree by default ([#212](https://github.com/compliance-framework/workflows/issues/212)) ([0675467](https://github.com/compliance-framework/workflows/commit/0675467a8fda6c0b059710c7973bacf875477827))
+* **deps:** update all non-major dependencies ([#206](https://github.com/compliance-framework/workflows/issues/206)) ([e6721fc](https://github.com/compliance-framework/workflows/commit/e6721fccda796fa8a97d35d78ebc410a28117a71))
+* **deps:** update all non-major dependencies ([#213](https://github.com/compliance-framework/workflows/issues/213)) ([b324890](https://github.com/compliance-framework/workflows/commit/b32489050ae98b1ada1815370d9f2726ae7d4fb4))
+* **deps:** update security fixes (gomod) [security] ([#209](https://github.com/compliance-framework/workflows/issues/209)) ([093ecf6](https://github.com/compliance-framework/workflows/commit/093ecf6cfa03062c2864107190bd207613286dd2))
+
 ## [1.10.0](https://github.com/compliance-framework/workflows/compare/v1.9.2...v1.10.0) (2026-12-02)
 
 
