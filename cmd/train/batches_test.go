@@ -22,6 +22,7 @@ func TestTrainReposByBatch(t *testing.T) {
 		{nil, "plugin-one", nil, "batch 1, which is not active in batches.yaml"},
 		{[]int{1}, "plugin-two", nil, "batch 2, which is not active"},
 		{[]int{1}, "plugin-template", nil, "not in batches.yaml with release: true"},
+		{[]int{1}, "hidden", nil, `"hidden" is not in batches.yaml with release: true`},
 	} {
 		m, err := manifest.Load("../../internal/manifest/testdata/batches.yaml")
 		if err != nil {
@@ -49,7 +50,7 @@ func TestTrainReposByBatchReposYAML(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(m.ActiveRepos()) != len(m.Repos) {
+	if all, err := m.SelectSettings(nil); err != nil || len(all) != len(m.Repos) { // the active and the private repos
 		t.Fatalf("active_batches %v: want every batch of repos.yaml active", m.ActiveBatches)
 	}
 	want := []string{"api", "gooci", "agent", "ui", "agent-action", "helm-charts"}

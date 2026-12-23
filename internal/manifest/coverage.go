@@ -17,7 +17,8 @@ type OrgRepo struct {
 // CheckCoverage compares the manifest with the organisation's repos. Every listed repo must exist
 // and not be archived, and every repo that is not archived and matches an include pattern must be
 // listed or excluded, so a new plugin or policy repo is a decision rather than an omission.
-// Archived repos are never required. include_patterns and exclude feed only this check: the tools
+// Archived repos are never required, and a private repo may be missing: a token that sees only public
+// repos doesn't list it. include_patterns and exclude feed only this check: the tools
 // act on the listed repos.
 func (m *Manifest) CheckCoverage(org []OrgRepo) error {
 	byName := make(map[string]OrgRepo, len(org))
@@ -27,6 +28,7 @@ func (m *Manifest) CheckCoverage(org []OrgRepo) error {
 	var missing, archived, uncovered []string
 	for _, r := range m.Repos {
 		switch o, ok := byName[r.Name]; {
+		case !ok && r.Private: // not visible to the token
 		case !ok:
 			missing = append(missing, r.Name)
 		case o.Archived:

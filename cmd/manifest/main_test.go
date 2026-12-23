@@ -26,7 +26,7 @@ func TestRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(m.ActiveRepos()) != len(m.Repos) {
+	if all, err := m.SelectSettings(nil); err != nil || len(all) != len(m.Repos) { // the active and the private repos
 		t.Fatalf("active_batches %v: want every batch of repos.yaml active", m.ActiveBatches)
 	}
 	third := []string{"agent-action"}
@@ -122,7 +122,9 @@ func TestRunOrgCoverage(t *testing.T) {
 	}
 	listed := []manifest.OrgRepo{{Name: "plugin-old", Archived: true}}
 	for _, r := range m.Repos {
-		listed = append(listed, manifest.OrgRepo{Name: r.Name})
+		if !r.Private { // the token doesn't see it
+			listed = append(listed, manifest.OrgRepo{Name: r.Name})
+		}
 	}
 	args := []string{"--manifest", "../../internal/manifest/testdata/batches.yaml", "--org", "compliance-framework"}
 

@@ -74,6 +74,20 @@ func (g *GitHub) InstallationRepos(ctx context.Context) ([]string, error) {
 	return names, nil
 }
 
+// Private reads whether the repo is private; a response that doesn't say is an error.
+func (g *GitHub) Private(ctx context.Context, repo string) (bool, error) {
+	var r struct {
+		Private *bool `json:"private"`
+	}
+	if err := g.do(ctx, http.MethodGet, repoPath(repo, ""), nil, &r); err != nil {
+		return false, err
+	}
+	if r.Private == nil {
+		return false, fmt.Errorf("%s: no visibility in the response", repo)
+	}
+	return *r.Private, nil
+}
+
 // MergeSettings reads the merge settings; with Administration read only, GitHub leaves them out
 // and the fields stay nil (unknown).
 func (g *GitHub) MergeSettings(ctx context.Context, repo string) (CurrentMergeSettings, error) {

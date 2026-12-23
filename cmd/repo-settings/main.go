@@ -7,8 +7,9 @@
 //
 // list prints the selected repo names, comma-separated, to scope the token. sync prints each repo's
 // diff of current vs desired settings, and writes the changes only with --apply. Both select every
-// repo in the manifest (the workflows repo too, whatever its release flag) unless --repos names a
-// subset. sync reads the token from GH_TOKEN, and the values of the environment secrets it writes
+// active or private repo in the manifest (the workflows repo too, whatever its release flag) unless
+// --repos names a subset. A private repo gets the part of the settings that applies to one
+// (reposettings.Desired.ForPrivate). sync reads the token from GH_TOKEN, and the values of the environment secrets it writes
 // (reposettings.ReleaseBotSecrets) from the variables of the same names.
 package main
 
@@ -49,7 +50,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout 
 	}
 	fs := flag.NewFlagSet("repo-settings "+args[0], flag.ContinueOnError)
 	path := fs.String("manifest", manifest.DefaultPath, "path to the repo manifest")
-	repos := fs.String("repos", "", "comma- or space-separated repo names (default: every repo in the manifest)")
+	repos := fs.String("repos", "", "comma- or space-separated repo names (default: every active or private repo in the manifest)")
 	owner := fs.String("owner", "compliance-framework", "the repos' owner")
 	apply := fs.Bool("apply", false, "write the changes (default: dry run)")
 	check := fs.String("required-check", reposettings.DefaultRequiredCheck, "status check context ccf-required requires")
@@ -95,19 +96,25 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout 
 			}
 		}
 	}
+	var private []string
+	for _, name := range selected {
+		if m.Repo(name).Private {
+			private = append(private, name)
+		}
+	}
 	return reposettings.Run(ctx, client(getenv), reposettings.Options{
-		Owner: *owner, Repos: selected, Desired: desired, Apply: *apply, CheckTokenScope: *scope, Secrets: secrets,
+		Owner: *owner, Repos: selected, Private: private, Desired: desired, Apply: *apply, CheckTokenScope: *scope, Secrets: secrets,
 	}, stdout)
 }
 
-// selectRepos returns the repos named in list (comma- or space-separated), or every active repo in
-// the manifest (manifest.ActiveRepos) if list is empty, in manifest order. A named repo may be in
-// a batch that is not active yet: a batch's settings are applied before it is switched on. Every
-// repo gets the same settings, including the workflows repo (release: false): it holds the code
+// selectRepos returns the repos named in list (comma- or space-separated), or every active or private
+// repo in the manifest if list is empty, in manifest order (manifest.SelectSettings). A named repo
+// may be in a batch that is not active yet: a batch's settings are applied before it is switched on.
+// Every public repo gets the same settings, including the workflows repo (release: false): it holds the code
 // every other repo's CI and releases run.
 func selectRepos(m *manifest.Manifest, list string) ([]string, error) {
 	names := strings.FieldsFunc(list, func(r rune) bool { return r == ',' || r == ' ' || r == '\n' || r == '\t' })
-	repos, err := m.Select(names, true)
+	repos, err := m.SelectSettings(names)
 	if err != nil {
 		return nil, err
 	}

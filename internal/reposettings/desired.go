@@ -1,6 +1,6 @@
 // Package reposettings compares a repo's merge settings, security settings, Actions settings and
-// rulesets with the state every CCF repo should have, prints the difference and, when asked, writes
-// the desired state.
+// rulesets with the state every CCF repo should have (a private one, the part of it that applies:
+// Desired.ForPrivate), prints the difference and, when asked, writes the desired state.
 // cmd/repo-settings and the repo-settings workflow drive it.
 package reposettings
 
@@ -53,7 +53,7 @@ type MergeSettings struct {
 	AllowRebaseMerge         bool   `json:"allow_rebase_merge"`
 	SquashMergeCommitTitle   string `json:"squash_merge_commit_title"`
 	SquashMergeCommitMessage string `json:"squash_merge_commit_message"`
-	AllowAutoMerge           bool   `json:"allow_auto_merge"`
+	AllowAutoMerge           *bool  `json:"allow_auto_merge,omitempty"` // nil: not managed (ForPrivate)
 	DeleteBranchOnMerge      bool   `json:"delete_branch_on_merge"`
 }
 
@@ -181,10 +181,35 @@ func (p DeploymentPolicy) String() string { return p.Type + ":" + p.Name }
 type Desired struct {
 	Merge               MergeSettings
 	VulnerabilityAlerts bool
-	SecurityUpdates     bool
+	SecurityUpdates     *bool // nil: not managed (ForPrivate)
 	Actions             ActionsSettings
 	Rulesets            []Ruleset
 	Environments        []Environment
+	// Private is the visibility of the repos this state is for; PlanRepo fails for a repo whose
+	// visibility on GitHub is the other one.
+	Private bool
+	// Skipped says, one line per group, which settings this state leaves alone and why.
+	Skipped []string
+}
+
+// ForPrivate is d for a private repo: without the settings GitHub Free (the organisation's plan)
+// doesn't offer one, the release environment (without rulesets, nothing would stop a person with
+// write access running code with its secrets) and the Dependabot security updates, which Renovate
+// doesn't replace there. Neither the rulesets nor the environments are read or written.
+func (d Desired) ForPrivate() Desired {
+	d.Private = true
+	d.Merge.AllowAutoMerge = nil
+	d.SecurityUpdates = nil
+	d.Actions.ForkPRApproval = ""
+	d.Rulesets, d.Environments = nil, nil
+	d.Skipped = []string{
+		"repo.allow_auto_merge: not available to a private repo on GitHub Free; skipped",
+		"security.dependabot_security_updates: Renovate doesn't cover a private repo; left as it is",
+		"actions.fork_pr_approval: the repo has no such setting (private); skipped",
+		"environments: a private repo never gets the release bot's secrets; skipped",
+		"rulesets: not available to a private repo on GitHub Free; skipped",
+	}
+	return d
 }
 
 // DesiredState builds the desired state from c.
@@ -203,6 +228,7 @@ func DesiredState(c Config) (Desired, error) {
 		statusCheck["integration_id"] = c.RequiredCheckAppID
 	}
 	bot := []BypassActor{{ActorID: c.BypassAppID, ActorType: "Integration", BypassMode: "always"}}
+	on, off := true, false
 	tags := make([]string, len(ReleaseTagPatterns))
 	for i, p := range ReleaseTagPatterns {
 		tags[i] = "refs/tags/" + p
@@ -212,11 +238,11 @@ func DesiredState(c Config) (Desired, error) {
 			AllowSquashMerge:         true,
 			SquashMergeCommitTitle:   "PR_TITLE",
 			SquashMergeCommitMessage: "PR_BODY",
-			AllowAutoMerge:           true,
+			AllowAutoMerge:           &on,
 			DeleteBranchOnMerge:      true,
 		},
 		VulnerabilityAlerts: true,
-		SecurityUpdates:     false,
+		SecurityUpdates:     &off,
 		Actions:             ActionsSettings{CanApprovePullRequestReviews: false, ForkPRApproval: ForkPRApprovalAll},
 		Rulesets: []Ruleset{
 			defaultBranchRuleset(RequiredRuleset, []BypassActor{},

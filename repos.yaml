@@ -8,13 +8,14 @@ holidays:
 
 # Plugin and policy repos carry a `batch`; the tools (Renovate, ccf-bump, the train, the attention
 # digest, the vulnerability summary, repo-settings' default selection) act on a batch's repos only
-# once it is listed here. Repos without a batch are core and always active. See docs/manifest.md.
+# once it is listed here. Repos without a batch are core and always active, except one with
+# `private: true`, which only repo-settings acts on. See docs/manifest.md.
 active_batches: [1, 2, 3, 4]
 
 # Repo name globs and explicit exclusions. They select nothing for the tools: they feed the
 # coverage check (`go run ./cmd/manifest --org compliance-framework`), which fails when an
 # unarchived org repo matching a pattern is neither listed below nor excluded here, or a listed
-# repo is missing or archived. Archived repos are skipped, so archiving one needs only its entry
+# repo is missing (unless it has `private: true`) or archived. Archived repos are skipped, so archiving one needs only its entry
 # removed. CI runs it as an advisory job that doesn't gate merges. See docs/manifest.md.
 include_patterns: ["plugin-*", "effector-*"]
 exclude:
@@ -84,6 +85,11 @@ repos:
   # merge, and repo-settings still gives it the `release` environment with the release-bot secrets.
   - name: demo-inbox
     kind: go-service
+    release: false
+
+  # Home repo of the plugin factory.
+  - name: ccf-plugin-roadmap
+    private: true
     release: false
 
   # Plugins and their policy repos, by rollout batch (workstream 3). Plugins and policy repos

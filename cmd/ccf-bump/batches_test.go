@@ -34,6 +34,9 @@ func TestSelectReposByBatch(t *testing.T) {
 		{[]int{1}, "plugin-two,plugin-one", true, []string{"plugin-one", "plugin-two"}, ""},
 		{nil, "plugin-template", true, nil, "with release: true"},
 		{nil, "plugin-nine", true, nil, "with release: true"},
+		// The private repo, live or dry run.
+		{nil, "hidden", false, nil, `"hidden" is not in the manifest with release: true`},
+		{nil, "hidden", true, nil, `"hidden" is not in the manifest with release: true`},
 	} {
 		m, err := manifest.Load("../../internal/manifest/testdata/batches.yaml")
 		if err != nil {
@@ -88,7 +91,7 @@ func TestSelectReposByBatchReposYAML(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(m.ActiveRepos()) != len(m.Repos) {
+	if all, err := m.SelectSettings(nil); err != nil || len(all) != len(m.Repos) { // the active and the private repos
 		t.Fatalf("active_batches %v: want every batch of repos.yaml active", m.ActiveBatches)
 	}
 	var third []string // stage 3: agent-action and every batch's released repos, sorted

@@ -19,7 +19,7 @@ import (
 )
 
 // defaultRepoJSON is GET /repos/o/a for a token that can read the merge settings.
-const defaultRepoJSON = `{"allow_squash_merge":true,"allow_merge_commit":true,"allow_rebase_merge":true,"squash_merge_commit_title":"COMMIT_OR_PR_TITLE","squash_merge_commit_message":"COMMIT_MESSAGES","default_branch":"main"}`
+const defaultRepoJSON = `{"private":false,"allow_squash_merge":true,"allow_merge_commit":true,"allow_rebase_merge":true,"squash_merge_commit_title":"COMMIT_OR_PR_TITLE","squash_merge_commit_message":"COMMIT_MESSAGES","default_branch":"main"}`
 
 // apiServer serves a repo o/a with GitHub's defaults and records every request as "METHOD path".
 func apiServer(t *testing.T) (*GitHub, func() []string) {
@@ -99,7 +99,7 @@ func TestGitHubDryRunOnlyReads(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{
-		"GET /installation/repositories", "GET /repos/o/a", "GET /repos/o/a/code-security-configuration", "GET /repos/o/a/vulnerability-alerts",
+		"GET /installation/repositories", "GET /repos/o/a", "GET /repos/o/a", "GET /repos/o/a/code-security-configuration", "GET /repos/o/a/vulnerability-alerts",
 		"GET /repos/o/a/automated-security-fixes", "GET /repos/o/a/actions/permissions/workflow",
 		"GET /repos/o/a/actions/permissions/fork-pr-contributor-approval", "GET /repos/o/a/rulesets", "GET /repos/o/a/rulesets/7",
 	}
@@ -148,7 +148,7 @@ func TestGitHubForkPRApprovalPrivateRepo(t *testing.T) {
 
 func TestGitHubMergeSettingsAbsentVsFalse(t *testing.T) {
 	// A token with Administration read gets no merge settings; here two are present, one false.
-	gh, _, patches := apiServerWith(t, `{"allow_merge_commit":false,"allow_auto_merge":false,"squash_merge_commit_title":null,"default_branch":"main"}`, nil)
+	gh, _, patches := apiServerWith(t, `{"private":false,"allow_merge_commit":false,"allow_auto_merge":false,"squash_merge_commit_title":null,"default_branch":"main"}`, nil)
 	cur, err := gh.MergeSettings(context.Background(), "o/a")
 	if err != nil {
 		t.Fatal(err)
@@ -422,5 +422,48 @@ func TestGitHubEnvironment(t *testing.T) {
 	}
 	if strings.Contains(writes["PUT "+env+"/secrets/RELEASE_BOT_PRIVATE_KEY"], "s3cr3t") {
 		t.Error("the secret was sent in clear")
+	}
+}
+
+func TestGitHubPrivate(t *testing.T) {
+	for _, tc := range []struct {
+		reply reply
+		want  bool
+		err   string
+	}{
+		{reply{200, `{"private":true}`}, true, ""},
+		{reply{200, `{"private":false}`}, false, ""},
+		{reply{200, `{}`}, false, "no visibility in the response"},
+		{reply{404, `{"message":"Not Found"}`}, false, "404"},
+	} {
+		gh, _, _ := apiServerWith(t, defaultRepoJSON, map[string]reply{"GET /repos/o/a": tc.reply})
+		got, err := gh.Private(context.Background(), "o/a")
+		if got != tc.want || (err == nil) != (tc.err == "") || err != nil && !strings.Contains(err.Error(), tc.err) {
+			t.Errorf("%v: Private = %v, %v; want %v, %q", tc.reply, got, err, tc.want, tc.err)
+		}
+	}
+}
+
+// TestGitHubPrivateRepoApply: against replies GitHub Free gives for a private repo (rulesets 403, fork
+// PR approval 422), an apply makes only these calls, and the PATCH leaves auto-merge out.
+func TestGitHubPrivateRepoApply(t *testing.T) {
+	repo := strings.Replace(defaultRepoJSON, `"private":false`, `"private":true,"allow_auto_merge":false,"delete_branch_on_merge":false`, 1)
+	gh, calls, patches := apiServerWith(t, repo, map[string]reply{
+		"GET /repos/o/a/rulesets": {403, `{"message":"Upgrade to GitHub Pro or make this repository public to enable this feature."}`},
+		"GET /repos/o/a/actions/permissions/fork-pr-contributor-approval": {422, `{"message":"Validation Failed"}`},
+	})
+	var out bytes.Buffer
+	if err := Run(context.Background(), gh, Options{Owner: "o", Repos: []string{"a"}, Private: []string{"a"}, Desired: desiredAll(t, false), Apply: true}, &out); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	if strings.Contains(out.String(), "allow_auto_merge: false ->") {
+		t.Errorf("auto-merge is reported as a change:\n%s", out.String())
+	}
+	if want := []string{"GET /repos/o/a", "GET /repos/o/a", "GET /repos/o/a/code-security-configuration", "GET /repos/o/a/vulnerability-alerts",
+		"GET /repos/o/a/actions/permissions/workflow", "PATCH /repos/o/a", "PUT /repos/o/a/actions/permissions/workflow", "PUT /repos/o/a/vulnerability-alerts"}; !slices.Equal(calls(), want) {
+		t.Errorf("calls = %q, want %q", calls(), want)
+	}
+	if p := patches(); len(p) != 2 || strings.Contains(p[0], "allow_auto_merge") || !strings.Contains(p[0], `"delete_branch_on_merge":true`) {
+		t.Errorf("bodies = %q, want a PATCH without allow_auto_merge", p)
 	}
 }

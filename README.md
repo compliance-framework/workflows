@@ -20,7 +20,7 @@ The plan for this work lives in `local-dev/docs/release-automation/`.
 
 | Path | What |
 | --- | --- |
-| `repos.yaml` | Manifest of the product repos: `name`, `kind`, `depends_on`, `release`, `charts`, `batch`, `skip_probe`, plus top-level `holidays`, `include_patterns` and `exclude`. |
+| `repos.yaml` | Manifest of the product repos: `name`, `kind`, `depends_on`, `release`, `charts`, `batch`, `skip_probe`, `private`, plus top-level `holidays`, `include_patterns` and `exclude`. |
 | `internal/manifest` | Loads and validates a manifest; `Stages()` (release order) and `NextWorkingWeekday()`. |
 | `internal/slackkit` | The Block Kit message kit for the Slack messages: blocks, the status bar, and a client that posts, replies and edits in place ([docs/slack.md](docs/slack.md)). |
 | `internal/notify` | The CI incident rules (which runs, incident key, transitions), the incident and needs-human cards, and a plain-text Slack client on `internal/slackkit` ([docs/notify.md](docs/notify.md)). |
@@ -44,7 +44,7 @@ repos:
   - name: agent
     kind: go-service          # go-service | go-plugin | go-lib | policies | ui | helm | action | workflows
     depends_on: [api, gooci]  # repos that release before this one
-    release: true             # required; whether the release tooling acts on it (repo-settings manages every active repo)
+    release: true             # required; whether the release tooling acts on it (repo-settings manages every active or private repo)
   - name: helm-charts
     kind: helm
     depends_on: [api, ui, agent]
@@ -56,12 +56,20 @@ repos:
     release: true
     batch: 4
     skip_probe: true          # go-plugin and policies only: the train gate doesn't probe it (plugin-probe can't load it)
+  - name: some-private-repo
+    private: true             # private on GitHub: only repo-settings acts on it; no other field but release: false
+    release: false
 ```
 
 Loading rejects unknown fields and kinds, duplicate names, missing `release` values,
 dependencies on unknown repos, cycles, and a non-helm repo depending on a helm repo. At most one
 repo is of kind `workflows` (this repo, the source of the shared-workflow pins ccf-bump moves); it
 needs `release: false`, has no `depends_on`, and no repo depends on it.
+
+Every listed repo is public, unless its entry says `private: true`. A private entry has only a
+`name` and `release: false`: no `kind`, `depends_on`, `batch`, `charts` or `skip_probe`, and no repo
+depends on it. Only [repo-settings](#repo-settings) acts on it
+([docs/manifest.md](docs/manifest.md#private-repos)).
 
 Plugin and policy repos carry a `batch` (1 or more); the tools act on them only once their batch
 is in `active_batches`, and `go run ./cmd/manifest --org compliance-framework` checks the manifest
@@ -770,7 +778,7 @@ desired state, defined in `internal/reposettings`:
 - **Actions**: GitHub Actions can't approve pull requests (`can_approve_pull_request_reviews`
   off: otherwise a workflow of the PR author's could approve their PR and satisfy `ccf-review`);
   fork PR workflows of every outside contributor wait for a maintainer's approval
-  (`all_external_contributors`; a private repo has no such setting and is skipped). The default
+  (`all_external_contributors`). The default
   `GITHUB_TOKEN` permissions are not changed: workflows that don't declare theirs rely on them.
 - **Ruleset `ccf-required`**, on the default branch, with no bypass: a pull request is required,
   the status check `ci / required` must pass (reported by GitHub Actions, app 15368), and force
@@ -792,7 +800,21 @@ desired state, defined in `internal/reposettings`:
   secrets are written (encrypted with the environment's public key); present ones are left alone
   unless `rotate-secrets` is on. Its other protection rules (reviewers, wait timer) aren't managed.
 
-Every active repo in the manifest (and every repo named in `repos`) gets these settings, the `workflows` repo (`release: false`) too: every
+**A private repo** (`private: true` in the manifest) gets a part of this: the merge settings except
+auto-merge, Dependabot alerts on, and `can_approve_pull_request_reviews` off. The rest is not read or
+written, and the output has one line per skipped group:
+
+- Auto-merge and rulesets: GitHub Free, the organisation's plan, has them for public repos only.
+- Fork PR approval: a private repo has no such setting.
+- The `release` environment: the ccf-release-bot key is never written to a private repo, since
+  nothing there restricts who can use it.
+- Dependabot security updates: left as they are, since Renovate doesn't cover a private repo.
+
+For every repo the tool first reads its visibility from GitHub. If that differs from the manifest's,
+the repo fails before anything is written to it; the other repos still run. The runs of this repo are
+public, so a private repo's diff is too.
+
+Every active public repo in the manifest (and every public repo named in `repos`) gets all of these settings, the `workflows` repo (`release: false`) too: every
 caller's CI and releases run its code. Rulesets are matched by name; other rulesets are left alone.
 Settings outside this list are not read or changed. A repo's required check exists once it calls
 the shared CI with a `required` job (the caller job is named `ci`, so the check is `ci / required`);
@@ -803,7 +825,7 @@ Inputs:
 
 | Input | Default | What |
 | --- | --- | --- |
-| `repos` | every active repo in the manifest | Comma-separated subset; each must be in the manifest, and may be in a batch that is not active yet ([docs/manifest.md](docs/manifest.md)). |
+| `repos` | every active or private repo in the manifest | Comma-separated subset; each must be in the manifest, and may be in a batch that is not active yet ([docs/manifest.md](docs/manifest.md)). |
 | `apply` | `false` | `false` prints the diff and writes nothing; `true` writes it (from `main` only). |
 | `release-bot-app-id` | org variable `RELEASE_BOT_APP_ID` | `ccf-release-bot`'s app ID, the `ccf-review` bypass actor. Set the org variable (Settings, Secrets and variables, Actions, Variables) to the app's ID from its settings page, or pass the input; the run fails if both are empty. |
 | `required-check` | `ci / required` | The status check context `ccf-required` requires. |

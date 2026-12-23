@@ -54,7 +54,7 @@ var validKinds = map[Kind]bool{
 type Repo struct {
 	// Name is the repo name within the organisation, e.g. "agent".
 	Name string `yaml:"name"`
-	// Kind selects the CI and release workflows for the repo.
+	// Kind selects the CI and release workflows for the repo; empty for a private one.
 	Kind Kind `yaml:"kind"`
 	// DependsOn lists the names of repos this repo consumes; they release first.
 	DependsOn []string `yaml:"depends_on,omitempty"`
@@ -68,6 +68,9 @@ type Repo struct {
 	// SkipProbe keeps a go-plugin or policies repo out of the release train's gate: plugin-probe
 	// can't load it (an effector serves agent/effector, not the collector runner).
 	SkipProbe bool `yaml:"skip_probe,omitempty"`
+	// Private says the repo is private on GitHub. Only repo-settings acts on it (SelectSettings): it
+	// is never active, and it has no kind, dependencies, batch or release.
+	Private bool `yaml:"private,omitempty"`
 }
 
 // Manifest is the parsed and validated manifest file.
@@ -94,6 +97,7 @@ type rawRepo struct {
 	Charts    []string `yaml:"charts"`
 	Batch     *int     `yaml:"batch"`
 	SkipProbe bool     `yaml:"skip_probe"`
+	Private   bool     `yaml:"private"`
 }
 
 type rawManifest struct {
@@ -158,6 +162,7 @@ func Parse(data []byte) (*Manifest, error) {
 			Charts:    r.Charts,
 			Batch:     batch,
 			SkipProbe: r.SkipProbe,
+			Private:   r.Private,
 		})
 	}
 	if err := m.Validate(); err != nil {
@@ -169,8 +174,8 @@ func Parse(data []byte) (*Manifest, error) {
 // Validate checks the manifest's invariants: unique names, known kinds,
 // dependencies that exist and form no cycle (and none on a helm repo from a
 // non-helm repo, since helm repos release last), at most one workflows repo
-// (release: false, outside the dependency graph), ISO holidays, valid globs and the batch rules
-// (validateBatches).
+// (release: false, outside the dependency graph), private repos with nothing but a name and
+// release: false, ISO holidays, valid globs and the batch rules (validateBatches).
 func (m *Manifest) Validate() error {
 	if len(m.Repos) == 0 {
 		return errors.New("manifest has no repos")
@@ -184,6 +189,12 @@ func (m *Manifest) Validate() error {
 			return fmt.Errorf("repo %q is listed more than once", r.Name)
 		}
 		names[r.Name] = true
+		if r.Private {
+			if r.Release || r.Kind != "" || r.Batch != 0 || len(r.DependsOn) > 0 || len(r.Charts) > 0 || r.SkipProbe {
+				return fmt.Errorf("repo %q: a private repo is managed by repo-settings only: it needs release: false and takes no kind, depends_on, batch, charts or skip_probe", r.Name)
+			}
+			continue
+		}
 		if !validKinds[r.Kind] {
 			return fmt.Errorf("repo %q: unknown kind %q", r.Name, r.Kind)
 		}
@@ -203,8 +214,9 @@ func (m *Manifest) Validate() error {
 		}
 	}
 	kinds := make(map[string]Kind, len(m.Repos))
+	private := make(map[string]bool, len(m.Repos))
 	for _, r := range m.Repos {
-		kinds[r.Name] = r.Kind
+		kinds[r.Name], private[r.Name] = r.Kind, r.Private
 	}
 	for _, r := range m.Repos {
 		seen := make(map[string]bool, len(r.DependsOn))
@@ -217,6 +229,9 @@ func (m *Manifest) Validate() error {
 			}
 			if seen[d] {
 				return fmt.Errorf("repo %q lists dependency %q more than once", r.Name, d)
+			}
+			if private[d] {
+				return fmt.Errorf("repo %q depends on private repo %q, which no release tool acts on", r.Name, d)
 			}
 			if kinds[d] == KindWorkflows {
 				return fmt.Errorf("repo %q depends on %q, but its shared-workflow pins are not release dependencies", r.Name, d)
