@@ -343,3 +343,56 @@ func TestGitHubPRCommitAuthors(t *testing.T) {
 		t.Error("PRCommitAuthors of a missing PR: want an error")
 	}
 }
+
+func TestGitHubLastActivity(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.RequestURI() {
+		case "/repos/o/ui/activity?direction=desc&per_page=1&ref=refs%2Fheads%2Fccf-bump%2Fsync-2026-10-08":
+			fmt.Fprint(w, `[{"activity_type":"force_push","before":"bbb","after":"aaa","actor":{"login":"someone"}}]`)
+		case "/repos/o/ui/activity?direction=desc&per_page=1&ref=refs%2Fheads%2Fno-actor":
+			fmt.Fprint(w, `[{"activity_type":"push","after":"aaa","actor":null}]`)
+		case "/repos/o/ui/activity?direction=desc&per_page=1&ref=refs%2Fheads%2Fnone":
+			fmt.Fprint(w, `[]`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	g := &GitHub{BaseURL: srv.URL, Owner: "o"}
+	if a, err := g.LastActivity(context.Background(), "ui", "ccf-bump/sync-2026-10-08"); err != nil || a == nil || a.Type != "force_push" || a.After != "aaa" || a.Actor.Login != "someone" {
+		t.Errorf("LastActivity = %+v, %v", a, err)
+	}
+	if a, err := g.LastActivity(context.Background(), "ui", "no-actor"); err != nil || a == nil || a.Actor.Login != "" {
+		t.Errorf("LastActivity without an actor = %+v, %v", a, err)
+	}
+	if a, err := g.LastActivity(context.Background(), "ui", "none"); err != nil || a != nil {
+		t.Errorf("LastActivity of an empty log = %+v, %v; want nil, nil", a, err)
+	}
+	if _, err := g.LastActivity(context.Background(), "ui", "other"); err == nil {
+		t.Error("LastActivity on a 404: want an error")
+	}
+}
+
+func TestActivityPushedBy(t *testing.T) {
+	const bot = "ccf-release-bot[bot]"
+	for _, tc := range []struct {
+		typ, actor string
+		want       bool
+	}{
+		{"push", bot, true},
+		{"force_push", bot, true},
+		{"branch_creation", bot, true},
+		{"pr_merge", bot, false},
+		{"merge_queue_merge", bot, false},
+		{"branch_deletion", bot, false},
+		{"", bot, false},
+		{"push", "someone", false},
+		{"push", "", false},
+	} {
+		a := Activity{Type: tc.typ}
+		a.Actor.Login = tc.actor
+		if got := a.PushedBy(bot); got != tc.want {
+			t.Errorf("%q by %q: PushedBy = %v, want %v", tc.typ, tc.actor, got, tc.want)
+		}
+	}
+}

@@ -327,10 +327,11 @@ PR's checks are read and what is pending), and merges each open PR that is all o
   non-major security fixes, and never to majors or OPA updates;
 - from a `renovate/*` branch of the repo itself (not a fork), or an `image-scan/*` one (image-scan's
   [OS package patches](image-scan.md#os-package-patches)), opened by `--author` (the workflow
-  passes the token's app, `ccf-release-bot[bot]`);
-- with every commit authored by `--author`: Renovate commits through the API as the app, so a commit
-  by anyone else means a person pushed to the branch, and the PR is left for them (Renovate's own
-  rule for a modified branch);
+  passes the token's app, `ccf-release-bot[bot]`), against the default branch;
+- with every commit authored by `--author`, and `--author` pushing the current head as the newest
+  entry for the branch in the repo's activity log: Renovate commits and pushes as the app, so a PR
+  whose branch someone else was the last to change is left for a person. Renovate's own rule for a
+  modified branch goes by the commit author alone;
 - not labelled `needs-human` (a person can hold a PR by adding it);
 
 once the newest run of `ci / required` on its head succeeded and GitHub reports it mergeable. It
