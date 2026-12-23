@@ -143,6 +143,7 @@ func TestPlugins(t *testing.T) {
 	}{
 		{"kept plugins only", "  - {name: p1, kind: go-plugin, depends_on: [agent], release: true, batch: 1}\n" +
 			"  - {name: p2, kind: go-plugin, depends_on: [agent], release: true, batch: 2}\n" +
+			"  - {name: hidden, private: true, release: false}\n" +
 			"  - {name: tpl, kind: go-plugin, depends_on: [agent], release: false, batch: 1}\n" +
 			"  - {name: p1-policies, kind: policies, depends_on: [agent], release: true, batch: 1}\n", "agent", "", []string{"p1"}},
 		{"two agents", "  - {name: p1, kind: go-plugin, depends_on: [agent], release: true, batch: 1}\n" +

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -14,7 +15,8 @@ import (
 
 // fakeRepo is one repo's state in fakeGitHub.
 type fakeRepo struct {
-	merge MergeSettings
+	private bool
+	merge   MergeSettings
 	// hideMerge reads the merge settings as a token with Administration read does: all unknown.
 	hideMerge       bool
 	alerts, updates bool
@@ -68,6 +70,11 @@ func (f *fakeGitHub) repo(op, repo string, write bool) (*fakeRepo, error) {
 func (f *fakeGitHub) InstallationRepos(context.Context) ([]string, error) {
 	f.reads = append(f.reads, "installation")
 	return f.installation, nil
+}
+
+func (f *fakeGitHub) Private(_ context.Context, repo string) (bool, error) {
+	r, err := f.repo("private", repo, false)
+	return err == nil && r.private, err
 }
 
 func (f *fakeGitHub) MergeSettings(_ context.Context, repo string) (CurrentMergeSettings, error) {
@@ -239,6 +246,9 @@ func (f *fakeGitHub) SetEnvironmentSecret(_ context.Context, repo, env, name, va
 func (f *fakeGitHub) UpdateMergeSettings(_ context.Context, repo string, s MergeSettings) error {
 	r, err := f.repo("PATCH repo", repo, true)
 	if err == nil {
+		if s.AllowAutoMerge == nil { // not in the PATCH: kept
+			s.AllowAutoMerge = r.merge.AllowAutoMerge
+		}
 		r.merge = s
 	}
 	return err
@@ -296,7 +306,7 @@ func asReturned(rs Ruleset) Ruleset {
 func githubDefaults() *fakeRepo {
 	return &fakeRepo{
 		merge: MergeSettings{
-			AllowSquashMerge: true, AllowMergeCommit: true, AllowRebaseMerge: true,
+			AllowSquashMerge: true, AllowMergeCommit: true, AllowRebaseMerge: true, AllowAutoMerge: new(bool),
 			SquashMergeCommitTitle: "COMMIT_OR_PR_TITLE", SquashMergeCommitMessage: "COMMIT_MESSAGES",
 		},
 		updates:    true,
@@ -525,7 +535,7 @@ func TestPlanRepoUnknownMergeSettings(t *testing.T) {
 	if got := changeStrings(ph.Changes); !slices.Equal(got, rest) {
 		t.Errorf("changes with hidden merge settings = %v, want %v", got, rest)
 	}
-	if ph.merge == nil || *ph.merge != desired(t).Merge {
+	if ph.merge == nil || !reflect.DeepEqual(*ph.merge, desired(t).Merge) {
 		t.Errorf("merge write = %v, want the full desired merge settings", ph.merge)
 	}
 }
@@ -850,6 +860,105 @@ func TestPlanActions(t *testing.T) {
 		"  actions.fork_pr_approval: the repo has no such setting (private); skipped"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("output lacks %q:\n%s", want, out.String())
+		}
+	}
+}
+
+// privateFake is o/a as a new private repo on GitHub Free: without rulesets and a fork PR policy.
+func privateFake() *fakeGitHub {
+	f := newFake("a")
+	r := f.repos["o/a"]
+	r.private, r.rulesets, r.forkPolicy = true, nil, ""
+	return f
+}
+
+// TestRunPrivate: a private repo gets the merge settings but auto-merge, the alerts and the Actions
+// approval setting. Its rulesets, environments, fork PR policy and security updates are not even read,
+// the secrets are not written though Run has their values, and a second apply writes nothing.
+func TestRunPrivate(t *testing.T) {
+	f := privateFake()
+	o := Options{Owner: "o", Repos: []string{"a"}, Private: []string{"a"}, Desired: desiredAll(t, true), Apply: true,
+		Secrets: map[string]string{"RELEASE_BOT_APP_ID": "1", "RELEASE_BOT_PRIVATE_KEY": "key"}}
+	var out bytes.Buffer
+	if err := Run(context.Background(), f, o, &out); err != nil {
+		t.Fatal(err)
+	}
+	r := f.repos["o/a"]
+	if m := r.merge; !m.AllowSquashMerge || m.AllowMergeCommit || m.AllowRebaseMerge || m.AllowAutoMerge == nil || *m.AllowAutoMerge || !m.DeleteBranchOnMerge ||
+		m.SquashMergeCommitTitle != "PR_TITLE" || m.SquashMergeCommitMessage != "PR_BODY" {
+		t.Errorf("merge settings = %+v; want the desired ones, auto-merge left as it was", m)
+	}
+	if !r.alerts || !r.updates || r.perms != (WorkflowPermissions{DefaultWorkflowPermissions: "write"}) || len(r.rulesets) != 0 || len(r.envs) != 0 {
+		t.Errorf("repo = %+v; want alerts on, security updates still on, Actions approval off, no ruleset or environment", r)
+	}
+	if len(f.writes) != 3 {
+		t.Errorf("writes = %v, want the merge settings, the Actions permissions and the alerts", f.writes)
+	}
+	if want := []string{"private o/a", "merge o/a", "config o/a", "alerts o/a", "workflow permissions o/a"}; !slices.Equal(f.reads, want) {
+		t.Errorf("reads = %v, want %v", f.reads, want)
+	}
+	for _, want := range []string{
+		"  repo.allow_auto_merge: not available to a private repo on GitHub Free; skipped\n",
+		"  security.dependabot_security_updates: Renovate doesn't cover a private repo; left as it is\n",
+		"  actions.fork_pr_approval: the repo has no such setting (private); skipped\n",
+		"  environments: a private repo never gets the release bot's secrets; skipped\n",
+		"  rulesets: not available to a private repo on GitHub Free; skipped\n",
+	} {
+		if strings.Count(out.String(), want) != 1 {
+			t.Errorf("output lacks one %q:\n%s", want, out.String())
+		}
+	}
+
+	f.writes = nil
+	out.Reset()
+	if err := Run(context.Background(), f, o, &out); err != nil || len(f.writes) != 0 || !strings.Contains(out.String(), "o/a: up to date") {
+		t.Errorf("second apply: writes %v, err %v\n%s", f.writes, err, out.String())
+	}
+}
+
+// TestRunPrivateLeavesPublicReposAlone: a private repo in the run doesn't change what the public ones get.
+func TestRunPrivateLeavesPublicReposAlone(t *testing.T) {
+	alone, both := newFake("b"), newFake("a", "b")
+	both.repos["o/a"] = privateFake().repos["o/a"]
+	o := Options{Owner: "o", Repos: []string{"b"}, Desired: desiredAll(t, false), Apply: true,
+		Secrets: map[string]string{"RELEASE_BOT_APP_ID": "1", "RELEASE_BOT_PRIVATE_KEY": "key"}}
+	if err := Run(context.Background(), alone, o, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	o.Repos, o.Private = []string{"a", "b"}, []string{"a"}
+	if err := Run(context.Background(), both, o, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	got := slices.DeleteFunc(slices.Clone(both.writes), func(w string) bool { return strings.HasSuffix(w, " o/a") })
+	if len(alone.writes) == 0 || !slices.Equal(got, alone.writes) {
+		t.Errorf("writes to the public repo = %v, want %v", got, alone.writes)
+	}
+}
+
+// TestRunVisibilityMismatch: a repo whose visibility on GitHub isn't the manifest's fails before
+// anything else is read or written; the other repos still run.
+func TestRunVisibilityMismatch(t *testing.T) {
+	for _, tc := range []struct {
+		private bool // on GitHub
+		listed  []string
+		err     string
+	}{
+		{true, nil, "o/a is private on GitHub but public in the manifest"},
+		{false, []string{"a"}, "o/a is public on GitHub but private in the manifest"},
+	} {
+		f := newFake("a", "b")
+		f.repos["o/a"].private = tc.private
+		var out bytes.Buffer
+		err := Run(context.Background(), f, Options{Owner: "o", Repos: []string{"a", "b"}, Private: tc.listed, Desired: desiredAll(t, false), Apply: true,
+			Secrets: map[string]string{"RELEASE_BOT_APP_ID": "1", "RELEASE_BOT_PRIVATE_KEY": "key"}}, &out)
+		if err == nil || !strings.Contains(err.Error(), tc.err) {
+			t.Errorf("err = %v, want one containing %q", err, tc.err)
+		}
+		if i := slices.IndexFunc(f.reads, func(c string) bool { return strings.HasSuffix(c, " o/b") }); i != 1 || f.reads[0] != "private o/a" {
+			t.Errorf("reads = %v, want only the visibility of o/a, then o/b", f.reads)
+		}
+		if len(f.writes) == 0 || slices.ContainsFunc(f.writes, func(w string) bool { return !strings.HasSuffix(w, " o/b") }) {
+			t.Errorf("writes = %v, want o/b's only", f.writes)
 		}
 	}
 }

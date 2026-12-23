@@ -20,7 +20,7 @@ repos:
 ```
 
 - A repo **without** `batch` is a core repo (the product repos and `workflows`) and is always
-  active.
+  active, unless it is [private](#private-repos).
 - A repo **with** `batch: N` is active only while `N` is in `active_batches`. Until then no tool
   touches it: listing a batch changes nothing on its own.
 - Only kinds `go-plugin` and `policies` take a batch. Batches are numbered from 1.
@@ -38,7 +38,7 @@ from it:
 | Train (`train.yml`) | active repos with `release: true` (`Stages()`) | must be active, `release: true` |
 | Attention digest | active repos | must be active |
 | Vulnerability summary | active repos but `workflows` | must be active |
-| `repo-settings` | active repos | **may be in an inactive batch**; must be in the manifest |
+| `repo-settings` | active and private repos | **may be in an inactive batch, or private**; must be in the manifest |
 
 `repo-settings` is the one exception because a batch's settings (rulesets, the `release`
 environment and its secrets) are applied before the batch is switched on: dispatch it with the
@@ -103,6 +103,24 @@ is in no stage, so helm-charts doesn't wait for it). `ccf-bump` then doesn't mov
 shared-workflow pins either; move them by hand. It matches no `include_patterns` glob, so the
 coverage check only requires that it exists, is public and isn't archived.
 
+### Private repos
+
+```yaml
+  - name: some-private-repo
+    private: true
+    release: false
+```
+
+`private: true` lists a repo that is private on GitHub, so that `repo-settings` manages the settings
+that apply to one (README, "Repo settings"). Such an entry is never active: every other tool leaves it
+out, and fails if it is named, in a dry run too. It has no `kind`, because a kind selects the CI and
+release workflows and no tool uses either for it, and no `depends_on`, `batch`, `charts` or
+`skip_probe`; no repo depends on it. The manifest is public, so listing a private repo publishes its
+name.
+
+`repo-settings` checks the visibility on GitHub before it writes: a repo that is made public, or
+private, fails until its entry follows.
+
 ## Coverage check
 
 `include_patterns` and `exclude` don't select repos for any tool; they feed one check:
@@ -114,7 +132,7 @@ go run ./cmd/manifest --manifest repos.yaml --org compliance-framework
 It lists the organisation's repos from the GitHub API (read-only, public metadata; `GH_TOKEN` if
 set, for the rate limit) and fails when:
 
-- a listed repo doesn't exist, or is archived;
+- a listed repo doesn't exist (a `private: true` one may be missing: see below), or is archived;
 - a repo that isn't archived matches an `include_patterns` glob (`path.Match`) but is neither
   listed nor in `exclude`.
 
@@ -124,7 +142,10 @@ fixture (`internal/manifest/testdata/batches.yaml` and fake API pages).
 
 CI runs it in its own job, `manifest-coverage` in `ci.yml`, on `repos.yaml` with the workflow's
 own token, which sees the organisation's public repos: a private repo matching a pattern isn't
-required until it is made public, and a listed repo must be public.
+required until it is made public, and a listed repo must be public or have `private: true`. The check
+says nothing about a private entry the token doesn't see, so a wrong name there shows only in a
+`repo-settings` run. It then fails a default run for every repo, before anything is read or written;
+name the other repos in `repos` until the entry is fixed.
 
 The coverage job is advisory: it isn't in the `ci / required` job's `needs`, so it doesn't gate
 merges. A new, renamed or archived `plugin-*` repo (or a GitHub API error) turns it red on every PR

@@ -139,6 +139,50 @@ func TestParseBatches(t *testing.T) {
 	}
 }
 
+// TestPrivate: a private repo is in no selection but repo-settings', and naming it anywhere else fails.
+func TestPrivate(t *testing.T) {
+	m, err := Parse([]byte("active_batches: [1]\nrepos:\n  - {name: agent, kind: go-service, release: true}\n  - {name: x, private: true, release: false}\n" +
+		"  - {name: p, kind: go-plugin, depends_on: [agent], release: true, batch: 1}\n  - {name: q, kind: go-plugin, depends_on: [agent], release: true, batch: 2}\n" +
+		"  - {name: h, kind: helm, release: true}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Active(*m.Repo("x")) {
+		t.Error("a private repo is active")
+	}
+	if got, err := m.Select(nil, true); err != nil || !reflect.DeepEqual(names(got), []string{"agent", "p", "h"}) {
+		t.Errorf("Select() = %v, %v", names(got), err)
+	}
+	for _, inactive := range []bool{false, true} { // a dry run doesn't take it either
+		if _, err := m.Select([]string{"agent", "x"}, inactive); err == nil || err.Error() != "private, so only repo-settings acts on it: x" {
+			t.Errorf("Select(agent, x, %v): err = %v", inactive, err)
+		}
+	}
+	if got, err := m.Stages(); err != nil || !reflect.DeepEqual(got, [][]string{{"agent"}, {"p"}, {"h"}}) {
+		t.Errorf("Stages() = %v, %v", got, err)
+	}
+	for _, tc := range []struct{ names, want []string }{
+		{nil, []string{"agent", "x", "p", "h"}},
+		{[]string{"q", "x", "x"}, []string{"x", "q"}},
+	} {
+		if got, err := m.SelectSettings(tc.names); err != nil || !reflect.DeepEqual(names(got), tc.want) {
+			t.Errorf("SelectSettings(%v) = %v, %v; want %v", tc.names, names(got), err, tc.want)
+		}
+	}
+	if _, err := m.SelectSettings([]string{"x", "nope"}); err == nil || err.Error() != "not in the manifest: nope" {
+		t.Errorf("SelectSettings(x, nope): err = %v", err)
+	}
+
+	// The coverage check's token may not see it; one that does still reports it archived.
+	org := []OrgRepo{{Name: "agent"}, {Name: "p"}, {Name: "q"}, {Name: "h"}}
+	if err := m.CheckCoverage(org); err != nil {
+		t.Errorf("CheckCoverage without the private repo: %v", err)
+	}
+	if err := m.CheckCoverage(append(org, OrgRepo{Name: "x", Archived: true})); err == nil || err.Error() != "listed but archived: x" {
+		t.Errorf("CheckCoverage with it archived: %v", err)
+	}
+}
+
 func TestCheckCoverage(t *testing.T) {
 	m := loadBatches(t)
 	org := func(extra ...OrgRepo) []OrgRepo {

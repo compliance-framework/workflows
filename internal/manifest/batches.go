@@ -25,13 +25,14 @@ func (m *Manifest) Repo(name string) *Repo {
 	return nil
 }
 
-// Active reports whether the tools act on r: it is a core repo (no batch) or its batch is active.
+// Active reports whether the tools act on r: it is a core repo (no batch) or its batch is active. A
+// private repo never is: only repo-settings acts on it.
 func (m *Manifest) Active(r Repo) bool {
-	return r.Batch == 0 || slices.Contains(m.ActiveBatches, r.Batch)
+	return !r.Private && (r.Batch == 0 || slices.Contains(m.ActiveBatches, r.Batch))
 }
 
-// ActiveRepos returns the core repos and the repos of the active batches, in manifest order.
-// Every tool that enumerates the manifest's repos starts from it.
+// ActiveRepos returns the core repos and the repos of the active batches, in manifest order,
+// without the private ones. Every tool that enumerates the manifest's repos starts from it.
 func (m *Manifest) ActiveRepos() []Repo {
 	var out []Repo
 	for _, r := range m.Repos {
@@ -43,27 +44,63 @@ func (m *Manifest) ActiveRepos() []Repo {
 }
 
 // Select returns the repos named in names, in manifest order and without duplicates, or
-// ActiveRepos when names is empty. Every name must be in the manifest; unless inactive is true,
-// it must also be active. Only repo-settings passes inactive: a batch's settings are applied
-// before the batch is switched on.
+// ActiveRepos when names is empty. Every name must be in the manifest and not private; unless
+// inactive is true (a dry run, which may check a batch before it is switched on), it must also be
+// active. repo-settings uses SelectSettings.
 func (m *Manifest) Select(names []string, inactive bool) ([]Repo, error) {
-	var unknown, off []string
+	var private, off []string
 	for _, n := range names {
 		switch r := m.Repo(n); {
-		case r == nil:
-			unknown = append(unknown, n)
+		case r == nil: // named reports it
+		case r.Private:
+			private = append(private, n)
 		case !inactive && !m.Active(*r):
 			off = append(off, fmt.Sprintf("%s (batch %d)", n, r.Batch))
 		}
 	}
-	if len(unknown) > 0 {
-		return nil, fmt.Errorf("not in the manifest: %s", strings.Join(unknown, ", "))
+	repos, err := m.named(names)
+	if err != nil {
+		return nil, err
+	}
+	if len(private) > 0 {
+		return nil, fmt.Errorf("private, so only repo-settings acts on it: %s", strings.Join(private, ", "))
 	}
 	if len(off) > 0 {
 		return nil, fmt.Errorf("in a batch that is not active (active_batches: %v): %s", m.ActiveBatches, strings.Join(off, ", "))
 	}
 	if len(names) == 0 {
 		return m.ActiveRepos(), nil
+	}
+	return repos, nil
+}
+
+// SelectSettings returns the repos repo-settings acts on: those named in names, or the active and
+// the private repos when names is empty, in manifest order and without duplicates. A named repo
+// may be in a batch that is not active: a batch's settings are applied before it is switched on.
+func (m *Manifest) SelectSettings(names []string) ([]Repo, error) {
+	if len(names) > 0 {
+		return m.named(names)
+	}
+	var out []Repo
+	for _, r := range m.Repos {
+		if r.Private || m.Active(r) {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
+// named returns the repos named in names, in manifest order and without duplicates. Every name must
+// be in the manifest.
+func (m *Manifest) named(names []string) ([]Repo, error) {
+	var unknown []string
+	for _, n := range names {
+		if m.Repo(n) == nil {
+			unknown = append(unknown, n)
+		}
+	}
+	if len(unknown) > 0 {
+		return nil, fmt.Errorf("not in the manifest: %s", strings.Join(unknown, ", "))
 	}
 	var out []Repo
 	for _, r := range m.Repos {

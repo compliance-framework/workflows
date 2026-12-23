@@ -21,6 +21,7 @@ func TestSelectReposByBatch(t *testing.T) {
 		{[]int{1}, "", []string{"api", "gooci", "agent", "ui", "agent-action", "helm-charts", "plugin-one", "plugin-one-policies", "plugin-template"}, ""},
 		{nil, "plugin-one", nil, "not active"},
 		{[]int{1}, "plugin-two", nil, "not active"},
+		{nil, "hidden", nil, "private, so only repo-settings acts on it: hidden"},
 	} {
 		m, err := manifest.Load("../../internal/manifest/testdata/batches.yaml")
 		if err != nil {
@@ -48,7 +49,7 @@ func TestSelectReposByBatchReposYAML(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(m.ActiveRepos()) != len(m.Repos) {
+	if all, err := m.SelectSettings(nil); err != nil || len(all) != len(m.Repos) { // the active and the private repos
 		t.Fatalf("active_batches %v: want every batch of repos.yaml active", m.ActiveBatches)
 	}
 	want := []string{"api", "gooci", "agent", "ui", "agent-action", "helm-charts", "demo-inbox"}

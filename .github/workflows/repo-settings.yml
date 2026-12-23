@@ -2,7 +2,7 @@ name: repo-settings
 
 # Brings the manifest repos' merge settings, security settings, Actions settings, rulesets and
 # release environments (with the ccf-release-bot secrets) to the desired state
-# (internal/reposettings). Prints a per-repo diff; writes only with apply: true, from main. The
+# (internal/reposettings); a private repo gets a part of them, and never the secrets. Prints a per-repo diff; writes only with apply: true, from main. The
 # job runs in this repo's repo-admin environment: its secrets (ccf-repo-admin's key and the
 # ccf-release-bot secrets it copies) are released only to a run on main a reviewer approves
 # (README: "Repo settings").
@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       repos:
-        description: Comma-separated subset of repos (default every active repo in the manifest; may name inactive batches)
+        description: Comma-separated subset of repos (default every active or private repo in the manifest; may name inactive batches)
         type: string
         default: ""
       apply:

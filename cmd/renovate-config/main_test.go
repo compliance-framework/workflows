@@ -28,17 +28,19 @@ func TestRunList(t *testing.T) {
 	if err := run([]string{"list", "--manifest", "../../repos.yaml"}, &out, io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	// Every batch of repos.yaml is active: every repo, in manifest order (the core repos first).
+	// Every batch of repos.yaml is active: every repo but the private one, in manifest order (the core repos first).
 	m, err := manifest.Load("../../repos.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(m.ActiveRepos()) != len(m.Repos) {
+	if all, err := m.SelectSettings(nil); err != nil || len(all) != len(m.Repos) { // the active and the private repos
 		t.Fatalf("active_batches %v: want every batch of repos.yaml active", m.ActiveBatches)
 	}
 	var all []string
 	for _, r := range m.Repos {
-		all = append(all, r.Name)
+		if !r.Private {
+			all = append(all, r.Name)
+		}
 	}
 	if len(all) != 87 || !slices.Equal(all[:8], []string{"api", "gooci", "agent", "ui", "agent-action", "helm-charts", "workflows", "demo-inbox"}) {
 		t.Fatalf("repos.yaml: %d repos %v; want 87, the 8 core repos first", len(all), all)

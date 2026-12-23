@@ -17,9 +17,10 @@ func TestSelectReposByBatch(t *testing.T) {
 		want   []string
 		err    string
 	}{
-		{nil, "", []string{"api", "gooci", "agent", "ui", "agent-action", "helm-charts", "workflows"}, ""},
-		{[]int{1}, "", []string{"api", "gooci", "agent", "ui", "agent-action", "helm-charts", "workflows", "plugin-one", "plugin-one-policies", "plugin-template"}, ""},
+		{nil, "", []string{"api", "gooci", "agent", "ui", "agent-action", "helm-charts", "workflows", "hidden"}, ""},
+		{[]int{1}, "", []string{"api", "gooci", "agent", "ui", "agent-action", "helm-charts", "workflows", "hidden", "plugin-one", "plugin-one-policies", "plugin-template"}, ""},
 		{nil, "plugin-two,plugin-three-policies,plugin-one", []string{"plugin-one", "plugin-two", "plugin-three-policies"}, ""},
+		{nil, "hidden", []string{"hidden"}, ""},
 		{nil, "plugin-two,plugin-nope", nil, "not in the manifest: plugin-nope"},
 	} {
 		m, err := manifest.Load("../../internal/manifest/testdata/batches.yaml")
@@ -41,23 +42,23 @@ func TestSelectReposByBatch(t *testing.T) {
 }
 
 // TestSelectReposByBatchReposYAML: every batch of repos.yaml is active (1, 2, 3 and 4), so the selection is
-// the core repos plus every batch's repos (30, 27, 19 and 3), in manifest order. The inactive-batch paths
+// the core repos and the private one plus every batch's repos (30, 27, 19 and 3), in manifest order. The inactive-batch paths
 // are covered on testdata/batches.yaml above.
 func TestSelectReposByBatchReposYAML(t *testing.T) {
 	m, err := manifest.Load("../../repos.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(m.ActiveRepos()) != len(m.Repos) {
+	if all, err := m.SelectSettings(nil); err != nil || len(all) != len(m.Repos) { // the active and the private repos
 		t.Fatalf("active_batches %v: want every batch of repos.yaml active", m.ActiveBatches)
 	}
-	want := []string{"api", "gooci", "agent", "ui", "agent-action", "helm-charts", "workflows", "demo-inbox"}
+	want := []string{"api", "gooci", "agent", "ui", "agent-action", "helm-charts", "workflows", "demo-inbox", "ccf-plugin-roadmap"}
 	for _, r := range m.Repos {
 		if r.Batch != 0 {
 			want = append(want, r.Name)
 		}
 	}
-	if got, err := selectRepos(m, ""); err != nil || len(got) != 87 || !slices.Equal(got, want) {
+	if got, err := selectRepos(m, ""); err != nil || len(got) != 88 || !slices.Equal(got, want) {
 		t.Errorf("repos.yaml: got %v, %v; want %v", got, err, want)
 	}
 }

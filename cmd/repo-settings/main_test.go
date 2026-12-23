@@ -104,7 +104,7 @@ func TestRunSyncFailedStepFailsRun(t *testing.T) {
 		}
 		switch r.URL.Path {
 		case repo:
-			_, _ = io.WriteString(w, `{"allow_merge_commit":true,"default_branch":"main"}`)
+			_, _ = io.WriteString(w, `{"private":false,"allow_merge_commit":true,"default_branch":"main"}`)
 		case repo + "/environments/release":
 			http.NotFound(w, r)
 		case repo + "/environments/release/secrets/public-key":

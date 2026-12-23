@@ -16,6 +16,8 @@ import (
 type Reader interface {
 	// InstallationRepos lists the "owner/name" repos the token can reach.
 	InstallationRepos(ctx context.Context) ([]string, error)
+	// Private reports whether the repo is private on GitHub.
+	Private(ctx context.Context, repo string) (bool, error)
 	// MergeSettings returns the merge settings; a nil field is one the token can't read.
 	MergeSettings(ctx context.Context, repo string) (CurrentMergeSettings, error)
 	VulnerabilityAlerts(ctx context.Context, repo string) (bool, error)
@@ -130,7 +132,8 @@ type Plan struct {
 	// security updates), so whether they differ isn't known. They are not counted as changes, but Apply writes them.
 	Unknown []Change
 	// Managed are settings left alone: security settings an enforced org code security
-	// configuration already sets to the desired value, and settings the repo doesn't have.
+	// configuration already sets to the desired value, settings the repo doesn't have, and
+	// Desired.Skipped.
 	Managed []string
 	// Warnings are security settings an enforced org code security configuration sets to another
 	// value. They are skipped, not failed: only the org configuration can change them.
@@ -160,15 +163,29 @@ type rulesetWrite struct {
 	ruleset Ruleset
 }
 
-// PlanRepo reads repo's current settings and compares them with d. It only reads.
+// PlanRepo reads repo's current settings and compares them with d. It only reads. It fails first if
+// the repo's visibility on GitHub isn't d.Private: that decides whether the repo gets secrets.
 func PlanRepo(ctx context.Context, r Reader, repo string, d Desired) (*Plan, error) {
-	p := &Plan{Repo: repo}
+	private, err := r.Private(ctx, repo)
+	if err != nil {
+		return nil, err
+	}
+	if private != d.Private {
+		visibility := map[bool]string{true: "private", false: "public"}
+		return nil, fmt.Errorf("%s is %s on GitHub but %s in the manifest: fix the entry's `private` or the repo; nothing was written", repo, visibility[private], visibility[d.Private])
+	}
+	p := &Plan{Repo: repo, Managed: slices.Clone(d.Skipped)}
 	merge, err := r.MergeSettings(ctx, repo)
 	if err != nil {
 		return nil, err
 	}
 	// Compare only the fields the token could read; the others are unknown.
 	cur, want := toMap(merge), toMap(d.Merge)
+	for k := range cur {
+		if _, ok := want[k]; !ok { // not managed: diff would report it as a value to unset
+			delete(cur, k)
+		}
+	}
 	readable, hidden := map[string]any{}, map[string]any{}
 	for k, v := range want {
 		if _, ok := cur[k]; ok {
@@ -204,12 +221,12 @@ func PlanRepo(ctx context.Context, r Reader, repo string, d Desired) (*Plan, err
 		}
 		p.vulnerabilityAlerts = p.compareSecurity("security.vulnerability_alerts", &alerts, d.VulnerabilityAlerts)
 	}
-	if !p.orgManaged("security.dependabot_security_updates", cfg, cfg.dependabotSecurityUpdates(), d.SecurityUpdates) {
+	if d.SecurityUpdates != nil && !p.orgManaged("security.dependabot_security_updates", cfg, cfg.dependabotSecurityUpdates(), *d.SecurityUpdates) {
 		updates, err := r.SecurityUpdates(ctx, repo)
 		if err != nil {
 			return nil, err
 		}
-		p.securityUpdates = p.compareSecurity("security.dependabot_security_updates", updates, d.SecurityUpdates)
+		p.securityUpdates = p.compareSecurity("security.dependabot_security_updates", updates, *d.SecurityUpdates)
 	}
 
 	if err := p.planActions(ctx, r, d.Actions); err != nil {
@@ -219,6 +236,9 @@ func PlanRepo(ctx context.Context, r Reader, repo string, d Desired) (*Plan, err
 		return nil, err
 	}
 
+	if len(d.Rulesets) == 0 { // a private repo on GitHub Free: the read is a 403
+		return p, nil
+	}
 	current, err := r.Rulesets(ctx, repo)
 	if err != nil {
 		return nil, err
@@ -484,7 +504,9 @@ func Apply(ctx context.Context, w Writer, p *Plan, secrets map[string]string) []
 type Options struct {
 	Owner string
 	// Repos are the repo names (without owner) to process.
-	Repos   []string
+	Repos []string
+	// Private are the ones of Repos the manifest lists as private: they get Desired.ForPrivate.
+	Private []string
 	Desired Desired
 	// Apply writes the changes; otherwise Run only reads (dry run).
 	Apply bool
@@ -523,8 +545,12 @@ func Run(ctx context.Context, gh Client, o Options, out io.Writer) error {
 
 	var errs []error
 	total, unknowns, warnings, changed, failedRepos := 0, 0, 0, 0, 0
-	for _, repo := range full {
-		p, err := PlanRepo(ctx, gh, repo, o.Desired)
+	for i, repo := range full {
+		desired := o.Desired
+		if slices.Contains(o.Private, o.Repos[i]) {
+			desired = desired.ForPrivate()
+		}
+		p, err := PlanRepo(ctx, gh, repo, desired)
 		if err != nil {
 			fmt.Fprintf(out, "%s: error: %v\n", repo, err)
 			errs = append(errs, fmt.Errorf("%s: %w", repo, err))
