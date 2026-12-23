@@ -42,7 +42,7 @@ func TestSelectReposByBatch(t *testing.T) {
 }
 
 // TestSelectReposByBatchReposYAML: every batch of repos.yaml is active (1, 2, 3 and 4), so the selection is
-// the core repos plus every batch's repos (30, 27, 17 and 3), in manifest order. The inactive-batch paths
+// the core repos plus every batch's repos (30, 27, 19 and 3), in manifest order. The inactive-batch paths
 // are covered on testdata/batches.yaml above.
 func TestSelectReposByBatchReposYAML(t *testing.T) {
 	m, err := manifest.Load("../../repos.yaml")
@@ -58,7 +58,7 @@ func TestSelectReposByBatchReposYAML(t *testing.T) {
 			want = append(want, r.Name)
 		}
 	}
-	if got, err := selectRepos(m, ""); err != nil || len(got) != 85 || !slices.Equal(got, want) {
+	if got, err := selectRepos(m, ""); err != nil || len(got) != 87 || !slices.Equal(got, want) {
 		t.Errorf("repos.yaml: got %v, %v; want %v", got, err, want)
 	}
 }

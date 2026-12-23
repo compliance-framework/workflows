@@ -36,8 +36,8 @@ func TestRun(t *testing.T) {
 		}
 	}
 	slices.Sort(third)
-	if len(third) != 75 {
-		t.Fatalf("stage 3 of repos.yaml has %d repos, want agent-action and 74 released plugin and policy repos", len(third))
+	if len(third) != 77 {
+		t.Fatalf("stage 3 of repos.yaml has %d repos, want agent-action and 76 released plugin and policy repos", len(third))
 	}
 	tests := []struct {
 		name    string

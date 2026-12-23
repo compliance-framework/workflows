@@ -285,22 +285,29 @@ required check still gates it.
 `ccf-bump:automerge`, from a `ccf-bump/*` branch of the repo itself (not a fork), opened by
 `--author` (default `ccf-release-bot[bot]`; the workflows pass the token's app), and not labelled
 `needs-human` (a person can hold a PR by adding it). Renovate, release-please and people's PRs never
-qualify. For each, at its head commit it reads every run of `ci / required` (`--required-check`):
-a commit can have several, e.g. when adding the label re-triggers the callers' `ci.yml` on
-`labeled`. While any run is queued or in progress the PR is pending; otherwise the newest run (by
-start time, then ID) decides.
+qualify. For each, at its head commit it reads every run of `ci / required` (`--required-check`): a
+commit can have several, e.g. when adding the label re-triggers the callers' `ci.yml` on `labeled`.
+While any run is queued or in progress the PR is pending; otherwise the newest run (by start time,
+then ID) decides.
+
+A green PR is still left for a person unless its base is the default branch, every commit is authored
+by `--author` (a PR with more commits than the 250 GitHub lists is left too), and the newest entry for
+its branch in the repo's activity log is `--author` pushing the current head. The log is needed because
+a commit's author is whatever its email says, while the log records the account that pushed. So a PR
+is left when someone else was the last to push to it, even if they put back a commit of the bot's, and
+when a PR was merged into its branch.
 
 | State | What merge does |
 | --- | --- |
 | the newest run concluded `success`, and GitHub reports the PR mergeable | squash-merges it as the token's identity, with the PR title plus ` (#N)` as the commit title, if its head is still that commit. Behind its base is fine (`ccf-required` is not strict). |
 | the newest run concluded otherwise | leaves it, with a warning: `notify-failure.yml` already posted the failure and the attention digest lists the PR |
 | conflicting with its base | leaves it, with a warning |
-| a run queued or running, no run yet, mergeability not computed, or GitHub refusing the merge with 405 "Required status check … is expected" (or `queued`, `in progress`, `pending`: a run started after the runs were read) | pending: with `--wait D` it looks again every 30s for up to `D`, then reports what is still pending (a later pass merges it) |
+| a run queued or running, no run yet, mergeability not computed, the activity log not showing the head as the newest entry yet, or GitHub refusing the merge with 405 "Required status check … is expected" (or `queued`, `in progress`, `pending`: a run started after the runs were read) | pending: with `--wait D` it looks again every 30s for up to `D`, then reports what is still pending (a later pass merges it) |
 
-Any other merge GitHub refuses is a warning; failing to list a repo's PRs, or to read a PR or its check,
-fails the run (the other repos still run). It removes no label. `--dry-run` prints what it would
-merge and doesn't wait. The train merges its own train-mode bump PRs; one merge pass merging
-them first is harmless. `renovate.yml` runs the same logic (`internal/automerge`) on Renovate's
+Any other merge GitHub refuses is a warning; failing to list a repo's PRs, or to read a PR, its check,
+its commits or the activity log, fails the run (the other repos still run). It removes no label.
+`--dry-run` prints what it would merge and doesn't wait. The train merges its own train-mode bump PRs;
+one merge pass merging them first is harmless. `renovate.yml` runs the same logic (`internal/automerge`) on Renovate's
 PRs with `renovate-config merge` ([renovate.md](renovate.md#the-merge-pass)).
 
 ## The `ccf-bump-sync` workflow

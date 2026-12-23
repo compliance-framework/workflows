@@ -5,6 +5,7 @@
 package automerge
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -27,15 +28,18 @@ type GitHub interface {
 	Merge(ctx context.Context, repo string, number int, sha, title string) error
 }
 
-// CommitAuthors lists the author login of each commit of a PR ("" for a commit GitHub can't link
-// to an account); *bump.GitHub implements it.
+// CommitAuthors tells whose work a PR's branch is; *bump.GitHub implements it. PRCommitAuthors lists
+// the author login of each commit of a PR ("" for a commit GitHub can't link to an account), which
+// GitHub takes from the email in the commit, so whoever made the commit chose it. LastActivity is the
+// newest change of branch in the repo's activity log, made by the account GitHub authenticated.
 type CommitAuthors interface {
 	PRCommitAuthors(ctx context.Context, repo string, number int) ([]string, error)
+	LastActivity(ctx context.Context, repo, branch string) (*bump.Activity, error)
 }
 
 // Merger is one merge pass: it merges the open PRs labelled Label, from a branch of
-// the repo itself (not a fork), opened by Author and not labelled needs-human, once the newest
-// run of Required on the head succeeded and GitHub reports the PR mergeable.
+// the repo itself (not a fork), opened by Author against the default branch and not labelled
+// needs-human, once the newest run of Required on the head succeeded and GitHub reports the PR mergeable.
 type Merger struct {
 	GH             GitHub
 	Tool           string   // names the tool in ::error:: lines, e.g. "ccf-bump"
@@ -46,8 +50,9 @@ type Merger struct {
 	Required       string   // the check that must pass on the head, e.g. "ci / required"
 	Wait           time.Duration
 	DryRun         bool
-	// Commits, when set, also requires every commit of the PR to be authored by Author, so a PR
-	// someone else pushed to is left for a person (Renovate's own "modified branch" rule).
+	// Commits, when set, also requires every commit of the PR to be authored by Author and the newest
+	// change of its branch to be Author's push of its head, so a PR someone else pushed to is left for
+	// a person (Renovate's own "modified branch" rule, which goes by the author alone).
 	Commits CommitAuthors
 	Out     io.Writer
 	Warn    func(format string, args ...any) // a PR it leaves: failing, conflicting, refused
@@ -166,6 +171,9 @@ func (m *Merger) tryMerge(ctx context.Context, c *candidate) (bool, error) {
 	case !pr.HasLabel(m.Label) || pr.HasLabel(bump.NeedsHumanLabel): // relabelled meanwhile
 		fmt.Fprintf(m.Out, "%s: labels changed (%s removed or %s added); left open\n", c, m.Label, bump.NeedsHumanLabel)
 		return false, nil
+	case pr.Base.Ref == "" || pr.Base.Ref != pr.Base.Repo.DefaultBranch: // a person changed the base
+		fmt.Fprintf(m.Out, "%s: its base is %q, not the default branch; left for a person\n", c, pr.Base.Ref)
+		return false, nil
 	case pr.Head.SHA != c.pr.Head.SHA: // pushed meanwhile: check the new head
 		c.pr, c.why = *pr, "new head "+short(pr.Head.SHA)
 		return true, nil
@@ -183,6 +191,21 @@ func (m *Merger) tryMerge(ctx context.Context, c *candidate) (bool, error) {
 		}
 		if !allBy(authors, m.Author) {
 			fmt.Fprintf(m.Out, "%s: not every commit is authored by %s; left for a person\n", c, m.Author)
+			return false, nil
+		}
+		if len(authors) < pr.Commits {
+			fmt.Fprintf(m.Out, "%s: GitHub lists only %d of its %d commits; left for a person\n", c, len(authors), pr.Commits)
+			return false, nil
+		}
+		last, err := m.Commits.LastActivity(ctx, c.repo, c.pr.Head.Ref)
+		switch {
+		case err != nil:
+			return false, fmt.Errorf("read activity log: %w", err)
+		case last == nil || last.After != c.pr.Head.SHA:
+			c.why = "the activity log does not show head " + short(c.pr.Head.SHA) + " as the newest change yet"
+			return true, nil
+		case !last.PushedBy(m.Author):
+			fmt.Fprintf(m.Out, "%s: the newest change of its branch (%s by %s) is not a push by %s; left for a person\n", c, last.Type, cmp.Or(last.Actor.Login, "unknown"), m.Author)
 			return false, nil
 		}
 	}
