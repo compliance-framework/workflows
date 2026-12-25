@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.11.1](https://github.com/compliance-framework/workflows/compare/v1.11.0...v1.11.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **deps:** update all non-major dependencies ([#219](https://github.com/compliance-framework/workflows/issues/219)) ([91ba93c](https://github.com/compliance-framework/workflows/commit/91ba93cbe38a97464dd6afcc55d72da9cfc79a9f))
+
 ## [1.11.0](https://github.com/compliance-framework/workflows/compare/v1.10.0...v1.11.0) (2026-12-23)
 
 
