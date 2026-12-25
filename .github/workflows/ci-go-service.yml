@@ -259,7 +259,7 @@ jobs:
         env:
           # buf-action takes the version from BUF_VERSION when its version input is unset.
           # renovate: datasource=github-releases depName=bufbuild/buf extractVersion=^v(?<version>.+)$
-          BUF_VERSION: 1.75.0
+          BUF_VERSION: 1.76.0
         with:
           # Only installs buf (downloaded with the job's token): no build, lint, format,
           # breaking, push or PR comment, and no BSR login, which public remote plugins don't
