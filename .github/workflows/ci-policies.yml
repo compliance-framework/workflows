@@ -7,7 +7,7 @@ on:
   workflow_call:
     inputs:
       directory:
-        description: "Directory holding the policies (the bundle root)"
+        description: "Directory holding the policies and their data files (the bundle root)"
         type: string
         default: policies
       opa-version:
@@ -64,9 +64,41 @@ jobs:
       - name: opa test
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: opa test "$POLICY_DIR"
-      - name: opa build
+      # Pack what a release packs (release-policies.yml), with the tool at the commit this workflow
+      # file was called at. Fetched only now: the checks above also read a policy directory of `.`.
+      - name: Check the tools ref
+        id: ref
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: opa build --bundle "$POLICY_DIR" --output "$RUNNER_TEMP/bundle.tar.gz"
+        env:
+          WORKFLOW_SHA: ${{ job.workflow_sha }}
+        run: |
+          if [ -z "$WORKFLOW_SHA" ]; then
+            echo "::error::job.workflow_sha is empty, so cmd/policy-bundle can't be fetched"
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ !cancelled() && steps.ref.outcome == 'success' }}
+        with:
+          # The repo and commit this workflow file was called at (not the caller's).
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .ccf-workflows
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: ${{ !cancelled() && steps.ref.outcome == 'success' }}
+        with:
+          go-version-file: .ccf-workflows/go.mod
+          cache: false
+      - name: Build cmd/policy-bundle
+        id: tool
+        if: ${{ !cancelled() && steps.ref.outcome == 'success' }}
+        run: |
+          go -C .ccf-workflows build -o "$RUNNER_TEMP/policy-bundle" ./cmd/policy-bundle
+          rm -rf .ccf-workflows
+      # A new repo may have no policies yet: a notice here, a failure in a release or preview.
+      - name: Pack the policies
+        if: ${{ !cancelled() && steps.tool.outcome == 'success' }}
+        run: '"$RUNNER_TEMP/policy-bundle" --allow-no-policies --dir "$POLICY_DIR" --output "$RUNNER_TEMP/bundle.tar.gz"'
 
   regal:
     name: regal
