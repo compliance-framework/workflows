@@ -116,10 +116,7 @@ func Read(dir string) (Contents, error) {
 		c.Files[rel], err = os.ReadFile(file)
 		return err
 	})
-	if err != nil {
-		return Contents{}, err
-	}
-	return c, nil
+	return c, err
 }
 
 // Write writes the archive, a gzipped tar of Folder. The same files always give the same bytes:
@@ -146,9 +143,6 @@ func Check(file string, want Contents) error {
 	got, err := readArchive(file)
 	if err != nil {
 		return fmt.Errorf("%s: %w", file, err)
-	}
-	if len(got) == 0 {
-		return fmt.Errorf("%s has no files", file)
 	}
 	var problems []error
 	inFolder := false
@@ -203,6 +197,24 @@ func readArchive(file string) (map[string][]byte, error) {
 	}
 }
 
+// unpack writes the files of a gzipped tar to dir.
+func unpack(archive, dir string) error {
+	files, err := readArchive(archive)
+	if err != nil {
+		return err
+	}
+	for name, b := range files {
+		file := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(file, b, 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Pack packs the policy directory dir into the archive output, then checks the archive: its files
 // against dir (Check), and that the opa binary accepts the folder in it. A directory without data
 // files is normal; one without policies ends in ErrNoPolicies. On an error there is no output file.
@@ -247,23 +259,13 @@ func Pack(ctx context.Context, opa, dir, output string) (c Contents, err error) 
 // check` also finds a data file that sets what a policy defines, which `opa build` lets through and
 // the agent stops at. Only the exit status counts: what `opa build` writes is thrown away.
 func compile(ctx context.Context, opa, archive string) error {
-	files, err := readArchive(archive)
-	if err != nil {
-		return err
-	}
 	dir, err := os.MkdirTemp("", "policy-bundle-")
 	if err != nil {
 		return err
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
-	for name, b := range files {
-		file := filepath.Join(dir, filepath.FromSlash(name))
-		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-			return err
-		}
-		if err := os.WriteFile(file, b, 0o644); err != nil {
-			return err
-		}
+	if err := unpack(archive, dir); err != nil {
+		return err
 	}
 	if opa, err = exec.LookPath(opa); err != nil {
 		return err

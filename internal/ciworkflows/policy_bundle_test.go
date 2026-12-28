@@ -34,18 +34,23 @@ func TestPackThePolicies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// caller is a policy repo's workspace, with this repo checked out in it.
+	caller := func(t *testing.T, data string) string {
+		dir := t.TempDir()
+		writeFile(t, filepath.Join(dir, "rego", "data.json"), data)
+		if err := os.Symlink(root, filepath.Join(dir, ".ccf-workflows")); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
 
 	for _, tc := range []struct{ name, policy, want string }{
 		{"packs", "package compliance_framework.p\n\ntitle := \"p\"\n", "policies/data.json\npolicies/p.rego\n"},
 		{"doesn't compile", "package compliance_framework.p\n\ntitle := undefined_function(1)\n", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dir := t.TempDir()
+			dir := caller(t, "{}\n")
 			writeFile(t, filepath.Join(dir, "rego", "p.rego"), tc.policy)
-			writeFile(t, filepath.Join(dir, "rego", "data.json"), "{}\n")
-			if err := os.Symlink(root, filepath.Join(dir, ".ccf-workflows")); err != nil {
-				t.Fatal(err)
-			}
 			// One script: each run has a RUNNER_TEMP of its own, and the steps share one.
 			r := run(t, dir, build+"\n"+pack, "POLICY_DIR=rego")
 			if _, err := os.Lstat(filepath.Join(dir, ".ccf-workflows")); !os.IsNotExist(err) {
@@ -79,11 +84,7 @@ func TestPackThePolicies(t *testing.T) {
 		{"no policies and bad data, CI", ciPack, "[1]", true, "::error::opa build"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dir := t.TempDir()
-			writeFile(t, filepath.Join(dir, "rego", "data.json"), tc.data)
-			if err := os.Symlink(root, filepath.Join(dir, ".ccf-workflows")); err != nil {
-				t.Fatal(err)
-			}
+			dir := caller(t, tc.data)
 			r := run(t, dir, build+"\n"+tc.pack, "POLICY_DIR=rego")
 			if r.failed != tc.failed || !strings.Contains(r.out, tc.want) {
 				t.Errorf("failed=%v, want %v with %q; output:\n%s", r.failed, tc.failed, tc.want, r.out)

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"errors"
 	"maps"
 	"os"
 	"os/exec"
@@ -48,16 +49,6 @@ func requireOPA(t *testing.T) string {
 	return opa
 }
 
-// fakeOPA is an opa that accepts everything.
-func fakeOPA(t *testing.T) string {
-	t.Helper()
-	file := filepath.Join(t.TempDir(), "opa")
-	if err := os.WriteFile(file, []byte("#!/bin/sh\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	return file
-}
-
 func policyDir(t *testing.T, name string, files map[string]string) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), name)
@@ -87,10 +78,7 @@ func archive(t *testing.T, headers []*tar.Header, contents map[string]string) st
 			t.Fatal(err)
 		}
 	}
-	if err := tw.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if err := gz.Close(); err != nil {
+	if err := errors.Join(tw.Close(), gz.Close()); err != nil {
 		t.Fatal(err)
 	}
 	file := filepath.Join(t.TempDir(), "bundle.tar.gz")
@@ -168,21 +156,12 @@ func TestPack(t *testing.T) {
 func TestAgentLoads(t *testing.T) {
 	dir := policyDir(t, "bundle", map[string]string{"p.rego": openPort, "p_test.rego": openPortTest, "data.json": `{"ports": [22], "cidrs": ["0.0.0.0/0"]}`})
 	out := filepath.Join(t.TempDir(), "bundle.tar.gz")
-	if _, err := Pack(context.Background(), fakeOPA(t), dir, out); err != nil {
-		t.Fatal(err)
-	}
-	files, err := readArchive(out)
-	if err != nil {
+	if _, err := Pack(context.Background(), requireOPA(t), dir, out); err != nil {
 		t.Fatal(err)
 	}
 	image := t.TempDir()
-	for name, b := range files {
-		if err := os.MkdirAll(filepath.Dir(filepath.Join(image, name)), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(image, name), b, 0o600); err != nil {
-			t.Fatal(err)
-		}
+	if err := unpack(out, image); err != nil {
+		t.Fatal(err)
 	}
 	for _, tc := range []struct {
 		name       string
@@ -278,7 +257,7 @@ func TestCheck(t *testing.T) {
 		{"data outside the folder (any opa build)", map[string]string{"policies/p.rego": "p", "data.json": "{}"}, []string{"policies/data.json is missing", "data.json is in the bundle, but not in"}},
 		{"policy missing", map[string]string{"policies/data.json": "{}"}, []string{"policies/p.rego is missing"}},
 		{"other content", map[string]string{"policies/p.rego": "q", "policies/data.json": "{}"}, []string{"policies/p.rego in the bundle differs"}},
-		{"empty", nil, []string{"has no files"}},
+		{"empty", nil, []string{"no policies/ folder", "policies/p.rego is missing"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var headers []*tar.Header
