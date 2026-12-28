@@ -1,0 +1,2 @@
+lisa-design:
+- Scope widened (Gustavo, 2026-12-16: always full lint, every repo): ci-go-plugin.yml and ci-go-lib.yml default lint-new-from-merge-base to false too; supersedes the earlier service-only note. The README keeps the input's row in ci-go-plugin.yml's table; service and lib refer to it.

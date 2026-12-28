@@ -1,0 +1,6 @@
+lisa-design:
+- demo-inbox is a core repo (no batch: manifest only allows batch on go-plugin/policies) of kind go-service (it publishes a ghcr image via ci-go-service/release-go-image; image-scan treats go-service as publishing).
+- demo-inbox has release: false, not true: Stages()/ccf-bump/train select only release: true repos, so it stays out of the train, ccf-bump and helm-charts' implicit deps; repo-settings selects every active repo regardless of release, so it still gets the release environment + secrets. release-please runs in the repo itself and doesn't read repos.yaml.
+- Trade-off accepted (same as the templates): ccf-bump won't move demo-inbox's shared-workflow pins, and Renovate ignores compliance-framework/**, so those pins are moved by hand.
+- include_patterns unchanged: demo-inbox needn't match a glob; listed repos are still checked for existence/public/unarchived by the coverage check. The fixture testdata/batches.yaml and coreRepos stay as they are (fixture tests); only repos.yaml-based assertions add demo-inbox.
+- effector-webhook mirrors effector-slack-notify exactly (batch 4, skip_probe).
