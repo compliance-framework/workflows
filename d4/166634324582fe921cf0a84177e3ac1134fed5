@@ -1,0 +1,2 @@
+lisa-addressed:
+- review: docs and release notes name all directions of change and the object merge; opa check on the packed folder; file names quoted with %q.
