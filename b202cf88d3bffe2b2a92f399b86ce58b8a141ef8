@@ -1,0 +1,7 @@
+lisa-design:
+- the archive is written by cmd/policy-bundle, never by opa build: opa's layout differs per version (1.23.0 dropped the folder) and always moves data to the root. Only opa build's exit status is used, on the packed folder.
+- the folder in the image is always policies/, whatever `directory` is called: the agent opens exactly that name.
+- .manifest is left out: one with roots makes the agent's evaluator fail when an operator's policy_data replaces a value.
+- links to policies, data files or directories fail: OPA skips them silently.
+- no data file is normal: none is asked for or invented. No policies is a notice in ci-policies.yml only (owner's decision), a failure in release and preview.
+- a data file outside `directory` stays out, as today.
