@@ -204,7 +204,7 @@ func readArchive(file string) (map[string][]byte, error) {
 }
 
 // Pack packs the policy directory dir into the archive output, then checks the archive: its files
-// against dir (Check), and that the opa binary builds the folder in it. A directory without data
+// against dir (Check), and that the opa binary accepts the folder in it. A directory without data
 // files is normal; one without policies ends in ErrNoPolicies. On an error there is no output file.
 func Pack(ctx context.Context, opa, dir, output string) (c Contents, err error) {
 	if c, err = Read(dir); err != nil {
@@ -234,7 +234,7 @@ func Pack(ctx context.Context, opa, dir, output string) (c Contents, err error) 
 	if err := Check(output, want); err != nil {
 		return c, err
 	}
-	if err := build(ctx, opa, output); err != nil {
+	if err := compile(ctx, opa, output); err != nil {
 		return c, err
 	}
 	if policies, _, _ := c.Count(); policies == 0 {
@@ -243,9 +243,10 @@ func Pack(ctx context.Context, opa, dir, output string) (c Contents, err error) 
 	return c, nil
 }
 
-// build runs `opa build` on the archive's folder, as the agent gets it. Only its exit status
-// counts: what it writes is thrown away.
-func build(ctx context.Context, opa, archive string) error {
+// compile runs `opa build` and `opa check` on the archive's folder, as the agent gets it. `opa
+// check` also finds a data file that sets what a policy defines, which `opa build` lets through and
+// the agent stops at. Only the exit status counts: what `opa build` writes is thrown away.
+func compile(ctx context.Context, opa, archive string) error {
 	files, err := readArchive(archive)
 	if err != nil {
 		return err
@@ -270,11 +271,15 @@ func build(ctx context.Context, opa, archive string) error {
 	if opa, err = filepath.Abs(opa); err != nil {
 		return err
 	}
-	cmd := exec.CommandContext(ctx, opa, "build", "--bundle", Folder, "--output", filepath.Join(dir, "opa-build.tar.gz"))
-	cmd.Dir = dir
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("opa build: %w\n%s", err, bytes.TrimSpace(out))
+	for _, args := range [][]string{
+		{"build", "--bundle", Folder, "--output", filepath.Join(dir, "opa-build.tar.gz")},
+		{"check", "--bundle", Folder},
+	} {
+		cmd := exec.CommandContext(ctx, opa, args...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("opa %s: %w\n%s", args[0], err, bytes.TrimSpace(out))
+		}
 	}
 	return nil
 }

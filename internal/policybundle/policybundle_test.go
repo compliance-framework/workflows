@@ -223,6 +223,7 @@ func TestPackFails(t *testing.T) {
 		{name: "a policy doesn't compile", files: map[string]string{"p.rego": openPort + "\nx if undefined_function(1)\n"}, want: "undefined function undefined_function"},
 		{name: "data that isn't an object", files: map[string]string{"p.rego": openPort, "data.json": "[1]"}, want: "opa build"},
 		{name: "one key in json and yaml", files: map[string]string{"p.rego": openPort, "data.json": `{"a": 1}`, "data.yaml": "a: 2\n"}, want: "opa build"},
+		{name: "data that sets what a policy defines", files: map[string]string{"p.rego": openPort, "data.json": `{"compliance_framework": {"open_port": {"title": "x"}}}`}, want: "opa check"},
 		{name: "linked data file", files: map[string]string{"p.rego": openPort, "x.json": "{}"}, links: map[string]string{"data.json": "x.json"}, want: "data.json is a link"},
 		{name: "linked directory", files: map[string]string{"p.rego": openPort}, links: map[string]string{"lib": "."}, want: "lib is a link"},
 	} {

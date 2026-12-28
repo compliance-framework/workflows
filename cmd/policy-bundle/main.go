@@ -4,7 +4,7 @@
 //	policy-bundle [--dir policies] [--opa opa] [--allow-no-policies] --output bundle.tar.gz
 //
 // It fails, and leaves no archive, if the directory has no policies, if the packed files aren't the
-// directory's, or if `opa build` rejects them. With --allow-no-policies (CI), having no policies yet
+// directory's, or if `opa build` or `opa check` rejects them. With --allow-no-policies (CI), having no policies yet
 // is a notice, not a failure; there is still no archive.
 package main
 
@@ -55,11 +55,12 @@ func run(ctx context.Context, args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	// Quoted: a name with a newline could otherwise print a workflow command of its own.
 	for _, p := range c.Paths() {
-		fmt.Fprintln(stdout, path.Join(policybundle.Folder, p))
+		fmt.Fprintf(stdout, "%q\n", path.Join(policybundle.Folder, p))
 	}
 	if len(c.LeftOut) > 0 {
-		fmt.Fprintf(stdout, "Not policies or data, left out: %s\n", strings.Join(c.LeftOut, ", "))
+		fmt.Fprintf(stdout, "Not policies or data, left out: %q\n", c.LeftOut)
 	}
 	policies, tests, data := c.Count()
 	fmt.Fprintf(stdout, "Packed %s: %d policies, %d tests, %d data files.\n", *dir, policies, tests, data)
