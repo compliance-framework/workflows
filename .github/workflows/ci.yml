@@ -53,7 +53,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        opa: ["1.21.3", "1.22.0", "1.23.0"]
+        opa: ["1.14.1", "1.21.3", "1.22.0", "1.23.0"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
