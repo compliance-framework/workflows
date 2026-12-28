@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.11.1](https://github.com/compliance-framework/workflows/compare/v1.11.0...v1.11.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **deps:** update all non-major dependencies ([#219](https://github.com/compliance-framework/workflows/issues/219)) ([91ba93c](https://github.com/compliance-framework/workflows/commit/91ba93cbe38a97464dd6afcc55d72da9cfc79a9f))
+* **policies:** pack policies/ with its data files, whatever the OPA version ([#223](https://github.com/compliance-framework/workflows/issues/223)) ([ed5b81d](https://github.com/compliance-framework/workflows/commit/ed5b81daf382bb17521340700f7dfbe72e04220c))
+
 ## [1.11.0](https://github.com/compliance-framework/workflows/compare/v1.10.0...v1.11.0) (2026-12-23)
 
 
