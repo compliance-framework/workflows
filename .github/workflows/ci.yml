@@ -43,6 +43,34 @@ jobs:
       - name: Validate the manifest
         run: go run ./cmd/manifest --manifest repos.yaml
 
+  # The policy packing with the OPA versions the policy repos name: what `opa build` writes differs
+  # between them, what cmd/policy-bundle writes must not (docs/policy-bundle.md). 1.21.3 is the
+  # workflows' default. The go job has no opa, so it skips these tests.
+  policy-bundle:
+    name: policy-bundle (OPA ${{ matrix.opa }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        opa: ["1.21.3", "1.22.0", "1.23.0"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: open-policy-agent/setup-opa@b2b258e089860efaadaaf71bf6e3aecb4a3eeff1 # v2.4.0
+        with:
+          version: ${{ matrix.opa }}
+      - name: go test
+        env:
+          REQUIRE_OPA: "1"
+        run: |
+          go test ./internal/policybundle
+          go test -run 'TestPackThePolicies' ./internal/ciworkflows
+
   # Advisory: checks repos.yaml against the organisation's repos (docs/manifest.md). Not in
   # `required`'s needs, so a new or archived plugin-* repo, or a GitHub API error, doesn't block
   # merges here; fix repos.yaml when it fails.
@@ -96,7 +124,7 @@ jobs:
   # called workflow whose jobs all skip reports skipped.
   required:
     name: ci / required
-    needs: [go, actionlint, release-checks]
+    needs: [go, policy-bundle, actionlint, release-checks]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

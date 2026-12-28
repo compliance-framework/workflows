@@ -1,7 +1,8 @@
 # Publishes a policy bundle release (kind policies) when the caller's release is published:
-# opa build at the given OPA version, then gooci upload-single once to
-# ghcr.io/<owner>/<repo>:vX.Y.Z, and for a final tag (decided from the tag name) crane points
-# :latest at that same manifest, so both tags have one digest (checked here).
+# cmd/policy-bundle packs the policies and their data files as policies/, the folder the agent
+# loads, and checks them with opa build at the given OPA version (docs/policy-bundle.md), then
+# gooci upload-single once to ghcr.io/<owner>/<repo>:vX.Y.Z, and for a final tag (decided from the
+# tag name) crane points :latest at that same manifest, so both tags have one digest (checked here).
 # release-finished.yml reports the result. Call it on `release: published` with
 # `secrets: inherit`; see README. Tag rules: internal/release (ReleaseTags).
 name: release-policies
@@ -10,7 +11,7 @@ on:
   workflow_call:
     inputs:
       directory:
-        description: "Directory holding the policies (the bundle root)"
+        description: "Directory holding the policies and their data files (the bundle root); always policies/ in the image"
         type: string
         default: policies
       opa-version:
@@ -82,10 +83,27 @@ jobs:
       - uses: open-policy-agent/setup-opa@b2b258e089860efaadaaf71bf6e3aecb4a3eeff1 # v2.4.0
         with:
           version: ${{ inputs.opa-version }}
-      - name: opa build
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The repo and commit this workflow file was called at (not the caller's).
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .ccf-workflows
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: .ccf-workflows/go.mod
+          cache: false
+      - name: Build cmd/policy-bundle
+        run: |
+          go -C .ccf-workflows build -o "$RUNNER_TEMP/policy-bundle" ./cmd/policy-bundle
+          rm -rf .ccf-workflows
+      # The image holds policies/, the folder the agent loads, with the repo's policies and data
+      # files: not what `opa build` writes, which only checks it (docs/policy-bundle.md).
+      - name: Pack the policies
         env:
           POLICY_DIR: ${{ inputs.directory }}
-        run: opa build --bundle "$POLICY_DIR" --output "$RUNNER_TEMP/bundle.tar.gz"
+        run: '"$RUNNER_TEMP/policy-bundle" --dir "$POLICY_DIR" --output "$RUNNER_TEMP/bundle.tar.gz"'
       # gooci is built from source at a pinned version.
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:

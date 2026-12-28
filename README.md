@@ -28,7 +28,7 @@ The plan for this work lives in `local-dev/docs/release-automation/`.
 | `internal/reposettings` | The desired repo settings and rulesets, the current-vs-desired diff, and the GitHub client [`repo-settings.yml`](#repo-settings) uses. |
 | `internal/imagescan` | The image scan: the Dockerfile parser, osv-scanner and the runtime check, and the Renovate rules that fix what a newer base image fixes ([docs/image-scan.md](docs/image-scan.md)). |
 | `internal/release` | The release rules: the release-please PR checks, the next release-candidate tag, the preview tags, the release tags and the chart a helm release tag is for. |
-| `cmd/` | Go tools. `cmd/manifest` validates a manifest and prints its stages; `cmd/notify` is the logic behind `notify-failure.yml`; `cmd/release` runs the `internal/release` rules for the release workflows (`release build-version` also gives `ci-image.yml` its `VERSION` build arg); `cmd/repo-settings` syncs repo settings; `cmd/image-scan` scans the container images for `renovate.yml` (`image-scan scan`) and checks a locally built image for `ci-image.yml` (`image-scan check`, after `image-scan final-stages` picks the stages it builds without the layer cache). |
+| `cmd/` | Go tools. `cmd/manifest` validates a manifest and prints its stages; `cmd/notify` is the logic behind `notify-failure.yml`; `cmd/release` runs the `internal/release` rules for the release workflows (`release build-version` also gives `ci-image.yml` its `VERSION` build arg); `cmd/repo-settings` syncs repo settings; `cmd/policy-bundle` packs a policy repo's bundle ([docs/policy-bundle.md](docs/policy-bundle.md)); `cmd/image-scan` scans the container images for `renovate.yml` (`image-scan scan`) and checks a locally built image for `ci-image.yml` (`image-scan check`, after `image-scan final-stages` picks the stages it builds without the layer cache). |
 | `.github/workflows/` | This repo's own CI (`ci.yml`) and release (`self-release.yml`), and the reusable workflows (`ci-common.yml`, `notify-failure.yml`, the `ci-<kind>.yml` kind CI workflows, `ci-image.yml`, the built images' vulnerability check that the Go service, ui and action CI workflows call, and the [release workflows](#release-workflows)). |
 | `release-please/defaults.json` | The release-please settings every repo's `release-please-config.json` copies. |
 | `.golangci.yml`, `.regal/config.yaml` | Shared lint base configs, used by the CI workflows when the calling repo has none. |
@@ -221,12 +221,12 @@ Go comes from the caller's `go.mod`.
 
 | Job | Checks |
 | --- | --- |
-| `opa` | `opa fmt --list --fail` (prints the diff), `opa check --strict`, `opa test`, `opa build --bundle`. |
+| `opa` | `opa fmt --list --fail` (prints the diff), `opa check --strict`, `opa test`, and the packing a release does ([docs/policy-bundle.md](docs/policy-bundle.md)), which runs `opa build`. |
 | `regal` | `regal lint` with the repo's `.regal/config.yaml` (or `.regal.yaml`), or this repo's `.regal/config.yaml` when it has none. That base config ignores CCF layout rules (package/directory mismatch, tests in the policy's package, no entrypoint, line length, and `opa-fmt`, which the `opa` job checks) and makes idiomatic, performance and style findings warnings. It also ignores `prefer-string-interpolation`: a template string isn't equivalent to `sprintf` (an undefined argument renders `<undefined>` instead of leaving the rule undefined), and an older agent's OPA may not parse one. Regal reads no data files, so with the base config the job adds each top-level key of the bundle's `data.json`/`data.yaml` files (`data.<dir>.<key>` for one in a subdirectory) to `unresolved-reference`'s `except-paths`; other unresolved `data.` references still fail. |
 
 | Input | Default | What |
 | --- | --- | --- |
-| `directory` | `policies` | The policies directory (the bundle root). |
+| `directory` | `policies` | The directory with the policies and their data files (the bundle root). |
 | `opa-version` | `1.21.3` | OPA version. |
 | `regal-version` | `0.43.0` | Regal version. |
 
@@ -462,7 +462,7 @@ It never publishes `latest`, which only final releases move. What it publishes d
 | --- | --- | --- |
 | `image` | `go-service`, `ui`, `action` | Container images, `linux/amd64` and `linux/arm64` (`publish-image.yml`). |
 | `go-plugin` | `go-plugin` | `goreleaser release --snapshot --clean` (nothing is released), then `gooci upload` of `dist/` with the `org.ccf.plugin.protocol.version` annotation, once; `crane tag` points the other tags at it. |
-| `policies` | `policies` | `opa build` of `directory`, then `gooci upload-single` of the bundle, once; `crane tag` points the other tags at it. |
+| `policies` | `policies` | `cmd/policy-bundle` packs `directory` ([docs/policy-bundle.md](docs/policy-bundle.md)), then `gooci upload-single` of the bundle, once; `crane tag` points the other tags at it. |
 
 A plugin or policy repo that wants PR previews only sets `on-main: false`.
 
@@ -472,7 +472,7 @@ A plugin or policy repo that wants PR previews only sets `on-main: false`.
 | `images` | `[{}]` | JSON list of `{"name", "dockerfile", "context"}`, one image each; `name` defaults to the repo name, `dockerfile` to `Dockerfile`, `context` to `.`. |
 | `kind` | `image` | `image`, `go-plugin` or `policies`; anything else fails. |
 | `protocol-version` | `2` | `go-plugin`: the agent plugin protocol the plugin implements. |
-| `directory` | `policies` | `policies`: the bundle root. |
+| `directory` | `policies` | `policies`: the bundle root; the image always has it as `policies/`. |
 | `opa-version` | `1.21.3` | `policies`: OPA version, without the leading `v`. |
 
 ```yaml
@@ -575,7 +575,7 @@ from the caller's `release` environment (release tags may use it); callers keep 
 | `release-ui.yml` | `ui` | The same as `release-go-image.yml` (it calls it), with the ui's single image. |
 | `release-go-plugin.yml` | `go-plugin` | `goreleaser release --clean` (the archives go on the GitHub release; the config needs `release.prerelease: auto`), then `gooci upload` of `dist/` with `--annotate="org.ccf.plugin.protocol.version=<protocol-version>"`, once; `crane tag` points `latest` at it. |
 | `release-go-lib.yml` | `go-lib` | `goreleaser release --clean` of the release tag: the binaries and archives go on the GitHub release (the config needs `release.prerelease: auto`). |
-| `release-policies.yml` | `policies` | `opa build` of `directory` at `opa-version`, then `gooci upload-single` of the bundle, once; `crane tag` points `latest` at it. |
+| `release-policies.yml` | `policies` | `cmd/policy-bundle` packs the policies and data files of `directory` as `policies/`, checked with `opa build` at `opa-version` ([docs/policy-bundle.md](docs/policy-bundle.md)), then `gooci upload-single` of the bundle, once; `crane tag` points `latest` at it. |
 | `release-helm.yml` | `helm` | `helm package` of the released chart at the tag's version, then `helm push` to `registry`. |
 | `release-action.yml` | `action` | Nothing: it moves the major tag (`v0` today) to the release commit. |
 
@@ -605,7 +605,7 @@ single and followed by the one "Tag the rest" step.
 | `images` | `[{}]` | As for `preview.yml`: one entry per image (agent has three). |
 | `tag-prefix` | `v` | Prefix of the release tags. |
 | `protocol-version` | `2` | `release-go-plugin.yml`: the agent plugin protocol the plugin implements. |
-| `directory`, `opa-version` | `policies`, `1.21.3` | `release-policies.yml`: the bundle root and OPA version. |
+| `directory`, `opa-version` | `policies`, `1.21.3` | `release-policies.yml`: the bundle root (`policies/` in the image, whatever its name) and OPA version. |
 | `charts-dir`, `registry` | `charts`, `oci://ghcr.io/compliance-framework/helm-charts` | `release-helm.yml`: the directory holding one directory per chart, and where charts are pushed. |
 
 `release-go-plugin.yml` and `release-go-lib.yml` need `contents: write` (goreleaser attaches
