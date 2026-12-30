@@ -87,7 +87,7 @@ the batch's repos fails its repo check until the train is closed.
 `release: false` keeps a repo out of the release tooling only; other tools still act on it once it
 is active:
 
-| Tool | `release: false` repo (`workflows`, the templates, `demo-inbox`) |
+| Tool | `release: false` repo (`workflows`, the templates, `demo-inbox`, `ccf-plugin-harness`) |
 | --- | --- |
 | Train, `ccf-bump` | Left out: no release, no internal pin bumps. |
 | Renovate | Included (third-party dependencies). |
@@ -96,11 +96,12 @@ is active:
 | `repo-settings` | Included, with the same settings as every repo, the `release` environment too. |
 
 A repo that releases on its own with release-please but isn't part of the CCF release, such as
-`demo-inbox` (a standalone service used only by local-dev's demo stack), is listed as a core repo
+`demo-inbox` (a standalone service used only by local-dev's demo stack) or `ccf-plugin-harness` (the
+plugin test harness, released on merge rather than with the monthly train), is listed as a core repo
 (no `batch`) with `release: false`: repo-settings gives it the `release` environment and the
 release-bot secrets its release-please run needs, while the train and `ccf-bump` leave it out (it
 is in no stage, so helm-charts doesn't wait for it). `ccf-bump` then doesn't move its
-shared-workflow pins either; move them by hand. It matches no `include_patterns` glob, so the
+shared-workflow pins either; move them by hand. Neither matches an `include_patterns` glob, so the
 coverage check only requires that it exists, is public and isn't archived.
 
 ### Private repos

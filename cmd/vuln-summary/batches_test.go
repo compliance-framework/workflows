@@ -52,13 +52,13 @@ func TestSelectReposByBatchReposYAML(t *testing.T) {
 	if all, err := m.SelectSettings(nil); err != nil || len(all) != len(m.Repos) { // the active and the private repos
 		t.Fatalf("active_batches %v: want every batch of repos.yaml active", m.ActiveBatches)
 	}
-	want := []string{"api", "gooci", "agent", "ui", "agent-action", "helm-charts", "demo-inbox"}
+	want := []string{"api", "gooci", "agent", "ui", "agent-action", "helm-charts", "demo-inbox", "ccf-plugin-harness"}
 	for _, r := range m.Repos {
 		if r.Batch != 0 {
 			want = append(want, r.Name)
 		}
 	}
-	if got, err := selectRepos(m, ""); err != nil || len(got) != 86 || !slices.Equal(got, want) {
+	if got, err := selectRepos(m, ""); err != nil || len(got) != 87 || !slices.Equal(got, want) {
 		t.Errorf("repos.yaml: got %v, %v; want %v", got, err, want)
 	}
 }

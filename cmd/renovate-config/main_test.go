@@ -42,8 +42,8 @@ func TestRunList(t *testing.T) {
 			all = append(all, r.Name)
 		}
 	}
-	if len(all) != 87 || !slices.Equal(all[:8], []string{"api", "gooci", "agent", "ui", "agent-action", "helm-charts", "workflows", "demo-inbox"}) {
-		t.Fatalf("repos.yaml: %d repos %v; want 87, the 8 core repos first", len(all), all)
+	if len(all) != 88 || !slices.Equal(all[:9], []string{"api", "gooci", "agent", "ui", "agent-action", "helm-charts", "workflows", "demo-inbox", "ccf-plugin-harness"}) {
+		t.Fatalf("repos.yaml: %d repos %v; want 88, the 9 core repos first", len(all), all)
 	}
 	want = strings.Join(all, ",") + "\n"
 	if got := out.String(); got != want {

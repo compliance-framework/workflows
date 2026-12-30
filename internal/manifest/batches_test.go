@@ -224,15 +224,16 @@ func TestReposYAMLBatches(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Every batch is active: the core repos (demo-inbox too) plus batch 1's 30 repos, batch 2's 27, batch 3's 19 and
-	// batch 4's 3, in manifest order. The inactive-batch paths are covered on testdata/batches.yaml.
-	active := append(slices.Clone(coreRepos), "demo-inbox")
+	// Every batch is active: the core repos (demo-inbox and ccf-plugin-harness too) plus batch 1's 30 repos,
+	// batch 2's 27, batch 3's 19 and batch 4's 3, in manifest order. The inactive-batch paths are covered on
+	// testdata/batches.yaml.
+	active := append(slices.Clone(coreRepos), "demo-inbox", "ccf-plugin-harness")
 	for _, r := range m.Repos {
 		if r.Batch != 0 {
 			active = append(active, r.Name)
 		}
 	}
-	if got := names(m.ActiveRepos()); !reflect.DeepEqual(m.ActiveBatches, []int{1, 2, 3, 4}) || len(got) != 87 || !reflect.DeepEqual(got, active) {
+	if got := names(m.ActiveRepos()); !reflect.DeepEqual(m.ActiveBatches, []int{1, 2, 3, 4}) || len(got) != 88 || !reflect.DeepEqual(got, active) {
 		t.Fatalf("active_batches %v: ActiveRepos() = %v, want the core repos and every batch %v", m.ActiveBatches, got, active)
 	}
 	if len(m.Exclude) != 20 || !reflect.DeepEqual(m.IncludePatterns, []string{"plugin-*", "effector-*"}) {
