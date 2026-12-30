@@ -87,6 +87,13 @@ repos:
     kind: go-service
     release: false
 
+  # The plugin test harness: Go packages and CLIs, and the image
+  # ghcr.io/compliance-framework/ccf-plugin-harness. It releases on merge, not with the monthly
+  # train, so it has release: false, with the same effects as for demo-inbox.
+  - name: ccf-plugin-harness
+    kind: go-lib
+    release: false
+
   # Home repo of the plugin factory.
   - name: ccf-plugin-roadmap
     private: true
