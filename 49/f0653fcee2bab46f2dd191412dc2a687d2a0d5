@@ -1,0 +1,3 @@
+lisa-design:
+- ccf-plugin-harness is a core repo with release: false, like demo-inbox: it releases on merge, outside the train and ccf-bump.
+- kind go-lib, because its CI and release start from ci-go-lib/release-go-lib. image-scan only reads go-service, ui and action repos, so its image is not scanned by the vulnerability summary; adding that is a separate change.
