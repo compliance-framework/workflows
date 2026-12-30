@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.12.0](https://github.com/compliance-framework/workflows/compare/v1.11.1...v1.12.0) (2026-12-30)
+
+
+### Features
+
+* **ci:** run the policies with their plugin, and the plugin's emulator, before a merge ([#226](https://github.com/compliance-framework/workflows/issues/226)) ([e9f9b05](https://github.com/compliance-framework/workflows/commit/e9f9b05d0628405b840a46a20657d8d563dc8633))
+* **manifest:** add ccf-plugin-harness ([#224](https://github.com/compliance-framework/workflows/issues/224)) ([fe89c73](https://github.com/compliance-framework/workflows/commit/fe89c737a57f384eaf49a979ff72c00c9e192b1c))
+
 ## [1.11.1](https://github.com/compliance-framework/workflows/compare/v1.11.0...v1.11.1) (2026-12-28)
 
 
