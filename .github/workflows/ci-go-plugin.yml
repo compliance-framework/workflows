@@ -220,7 +220,7 @@ jobs:
         run: goreleaser build --snapshot --clean --single-target
 
   # The plugin's emulator of its vendor's API, and the plugin against it, judged by the CCF plugin harness
-  # (README, Emulators). A repo without emulator/ passes.
+  # (README, ci-go-plugin.yml). A repo without emulator/ passes.
   emulator:
     name: emulator
     if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.state == 'closed') }}
