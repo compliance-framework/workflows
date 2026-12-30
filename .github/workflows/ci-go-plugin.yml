@@ -219,9 +219,181 @@ jobs:
       - name: goreleaser build
         run: goreleaser build --snapshot --clean --single-target
 
+  # The plugin's emulator of its vendor's API, and the plugin against it, judged by the CCF plugin harness
+  # (README, ci-go-plugin.yml). A repo without emulator/ passes.
+  emulator:
+    name: emulator
+    if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.state == 'closed') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Find the emulator
+        id: emulator
+        run: |
+          if [ -f emulator/go.mod ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No emulator/go.mod: nothing to check."
+          fi
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        id: setup
+        if: steps.emulator.outputs.found == 'true'
+        with:
+          go-version-file: emulator/go.mod
+          cache-dependency-path: "**/go.sum"
+      # Each check runs even when an earlier one failed, so one run reports all of them.
+      - name: go mod tidy of the emulator
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: |
+          for dir in emulator integration; do
+            if [ -f "$dir/go.mod" ] && ! go -C "$dir" mod tidy -diff; then
+              echo "::error file=$dir/go.mod::go.mod/go.sum are not tidy (run go mod tidy in $dir)"
+              exit 1
+            fi
+          done
+      - name: Contract files
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: |
+          go -C emulator tool harness spec verify --dir .
+          go -C emulator tool harness scope check --dir .
+          cd emulator # the shell looks for the files from here, which go -C doesn't change
+          go tool harness scenario check --contract . scenarios/*.yaml
+      - name: Emulator tests
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: |
+          go -C emulator vet ./...
+          go -C emulator test ./...
+      - name: Conformance
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: go -C emulator tool harness conformance run --dir . --out "$RUNNER_TEMP/emulator/conformance"
+      - name: Integration tests
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: |
+          if [ ! -f integration/go.mod ]; then
+            echo "No integration/go.mod: no tests of the plugin against the emulator."
+            exit 0
+          fi
+          go mod download # the tests build the plugin where go can't download modules
+          go -C integration vet ./...
+          # They build the plugin themselves, so a cached result doesn't know of a change to it.
+          go -C integration test -count=1 ./...
+      - name: Collect everything
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        env:
+          OUT: ${{ runner.temp }}/emulator/collect
+        run: |
+          if [ ! -x e2e/check.sh ]; then
+            echo "::notice::no e2e/check.sh, so nothing checks that the plugin reads all that it should"
+            exit 0
+          fi
+          e2e/check.sh collect "$OUT"
+      - name: Upload the reports
+        if: ${{ !cancelled() && steps.emulator.outputs.found == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-emulator
+          path: ${{ runner.temp }}/emulator
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # This plugin with the policies on the default branch of each of its policy repos, on the scenarios that
+  # those repos have (README, Scenarios of policies). A policy repo without scenarios is left out.
+  policies:
+    name: policies
+    if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.state == 'closed') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the tools ref
+        env:
+          WORKFLOW_SHA: ${{ job.workflow_sha }}
+        run: |
+          if [ -z "$WORKFLOW_SHA" ]; then
+            echo "::error::job.workflow_sha is empty, so repos.yaml can't be fetched"
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The repo and commit this workflow file was called at (not the caller's).
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .ccf-workflows
+          sparse-checkout: repos.yaml
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Find the policy repos
+        id: repos
+        env:
+          PLUGIN: ${{ github.event.repository.name }}
+          GITHUB: https://github.com
+        run: |
+          set -o pipefail # a manifest that can't be read is no plugin without policies
+          manifest="$RUNNER_TEMP/repos.yaml"
+          mv .ccf-workflows/repos.yaml "$manifest"
+          rm -rf .ccf-workflows
+          if [ ! -f emulator/go.mod ]; then
+            echo "No emulator/go.mod: the policies can't be run."
+            exit 0
+          fi
+          # A policy repo belongs to the plugin whose name, with a - behind it, is the longest its own begins with.
+          names="$(yq -o json . "$manifest" | jq -r --arg plugin "$PLUGIN" '
+            [.repos[] | select(.kind == "go-plugin").name] as $plugins
+            | .repos[] | select(.kind == "policies").name as $name
+            | select(([$plugins[] | select(. as $p | $name | startswith($p + "-"))] | max_by(length)) == $plugin)
+            | $name')"
+          found=""
+          for name in $names; do
+            git clone --quiet --depth 1 "$GITHUB/compliance-framework/$name" "$RUNNER_TEMP/repos/$name"
+            if [ -f "$RUNNER_TEMP/repos/$name/scenarios/checks.json" ]; then
+              found="$found $name"
+            else
+              echo "$name has no scenarios/checks.json: left out."
+            fi
+          done
+          echo "found=${found# }" | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.repos.outputs.found != ''
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: "**/go.sum"
+      - name: Check the plugin with its policies
+        if: steps.repos.outputs.found != ''
+        env:
+          FOUND: ${{ steps.repos.outputs.found }}
+        run: |
+          failed=""
+          for name in $FOUND; do
+            echo "::group::$name"
+            go -C emulator tool harness policy test --repo "$RUNNER_TEMP/repos/$name" --plugin "$PWD" \
+              --out "$RUNNER_TEMP/policies/$name" || failed="$failed $name"
+            echo "::endgroup::"
+          done
+          if [ -n "$failed" ]; then
+            echo "::error::the policies don't say what their scenarios expect with this plugin, or could not be judged:$failed"
+            exit 1
+          fi
+      - name: Upload the reports
+        if: ${{ !cancelled() && steps.repos.outputs.found != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-policies
+          path: ${{ runner.temp }}/policies
+          retention-days: 14
+          if-no-files-found: ignore
+
   required:
     name: required
-    needs: [common, lint, go, goreleaser]
+    needs: [common, lint, go, goreleaser, emulator, policies]
     # Skipped, not failed, on a closed PR, like the jobs above.
     if: ${{ always() && !(github.event_name == 'pull_request' && github.event.pull_request.state == 'closed') }}
     runs-on: ubuntu-latest

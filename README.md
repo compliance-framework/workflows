@@ -211,6 +211,8 @@ Go comes from the caller's `go.mod`.
 | `golangci-lint` | golangci-lint (version pinned in the workflow) with the repo's config, or this repo's `.golangci.yml` when it has none. Then `golangci-lint config verify` checks that config against the JSON schema built into that version (no download), also when the lint found issues, so one run reports both. An invalid config fails the job. |
 | `go` | `gofmt -l .` (prints the diff), `go mod tidy` leaves `go.mod`/`go.sum` unchanged, `go test ./...`. On a pull request, the `toolchain line` check fails when the base branch's `go.mod` has a `toolchain` line and the PR's has none, or one no higher than its `go` line ([docs/renovate.md](docs/renovate.md), Go toolchain). |
 | `goreleaser` | GoReleaser (version pinned in the workflow): `goreleaser check` (deprecated properties only warn), `goreleaser build --snapshot --clean --single-target`. |
+| `emulator` | For a repo with `emulator/`, the plugin's emulator of its vendor's API ([ccf-plugin-harness](https://github.com/compliance-framework/ccf-plugin-harness)), with the harness version in `emulator/go.mod`: tidy modules, the contract files, the emulator's tests and conformance, the tests in `integration/` when there are some, and `e2e/check.sh collect DIR` when the repo has that script (it writes its reports to `DIR`, which is `OUT` in its environment too). |
+| `policies` | For a repo with `emulator/`, this plugin with the policies on the default branch of each of its policy repos ([below](#scenarios-of-policies)). |
 
 | Input | Default | What |
 | --- | --- | --- |
@@ -223,12 +225,31 @@ Go comes from the caller's `go.mod`.
 | --- | --- |
 | `opa` | `opa fmt --list --fail` (prints the diff), `opa check --strict`, `opa test`, and the packing a release does ([docs/policy-bundle.md](docs/policy-bundle.md)), which runs `opa build`. |
 | `regal` | `regal lint` with the repo's `.regal/config.yaml` (or `.regal.yaml`), or this repo's `.regal/config.yaml` when it has none. That base config ignores CCF layout rules (package/directory mismatch, tests in the policy's package, no entrypoint, line length, and `opa-fmt`, which the `opa` job checks) and makes idiomatic, performance and style findings warnings. It also ignores `prefer-string-interpolation`: a template string isn't equivalent to `sprintf` (an undefined argument renders `<undefined>` instead of leaving the rule undefined), and an older agent's OPA may not parse one. Regal reads no data files, so with the base config the job adds each top-level key of the bundle's `data.json`/`data.yaml` files (`data.<dir>.<key>` for one in a subdirectory) to `unresolved-reference`'s `except-paths`; other unresolved `data.` references still fail. |
+| `plugin` | For a repo with `scenarios/`, its policies on those scenarios, with their plugin ([below](#scenarios-of-policies)). |
 
 | Input | Default | What |
 | --- | --- | --- |
 | `directory` | `policies` | The directory with the policies and their data files (the bundle root). |
 | `opa-version` | `1.21.3` | OPA version. |
 | `regal-version` | `0.43.0` | Regal version. |
+
+##### Scenarios of policies
+
+`opa test` gives a policy inputs that somebody wrote by hand. A policy repo with `scenarios/` also has its policies run by the
+real agent, on what the plugin makes of a state of its vendor, which the plugin's emulator plays. `harness policy test` of
+[ccf-plugin-harness](https://github.com/compliance-framework/ccf-plugin-harness/blob/main/docs/policy-test.md) does it, and
+fails when a policy has no scenario in which it passes, fails, or can't be given its data. It runs on both sides:
+
+| Job | The policies | The plugin |
+| --- | --- | --- |
+| `plugin` of `ci-policies.yml` | Of the commit | The version in `scenarios/plugin.yaml`, a release or a full commit |
+| `policies` of `ci-go-plugin.yml` | On the default branch of each policy repo with `scenarios/checks.json` | Of the commit |
+
+- The harness is the one in the plugin's `emulator/go.mod`, so these workflows name no version of it.
+- A plugin's policy repos are the entries of kind `policies` in `repos.yaml` whose name begins with the plugin's name and a `-`. When
+  several plugins fit, the longest name wins.
+- A change that needs both repos at once: open the plugin's pull request, name its commit in `scenarios/plugin.yaml` of the
+  policies' pull request and merge that one first, then the plugin's. Name the plugin's release once it is out.
 
 A caller is the example above with the kind's workflow in `uses:`, for example:
 
